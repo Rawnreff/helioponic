@@ -46,10 +46,15 @@ services:
     entrypoint: ["/bin/sh", "/mosquitto/config/init-passwd.sh"]
     command: ["mosquitto", "-c", "/mosquitto/config/mosquitto.conf"]
     healthcheck:
-      test: ["CMD-SHELL", "mosquitto_sub -u helioponic -P helioponic_mqtt_2024 -t '$$SYS/broker/uptime' -C 1 -W 3 || exit 1"]
-      interval: 10s
-      timeout: 5s
+      test: ["CMD-SHELL", "mosquitto_sub -u helioponic -P helioponic_mqtt_2024 -t '$$SYS/broker/uptime' -C 1 -W 15 || exit 1"]
+      # -W must exceed Mosquitto's default sys_interval (10s) — $SYS topics are
+      # only published every 10 seconds, so a shorter wait causes false
+      # 'unhealthy' results ("Container helioponic-mosquitto is unhealthy").
+      # interval > timeout keeps consecutive checks from overlapping.
+      interval: 30s
+      timeout: 20s
       retries: 3
+      start_period: 10s
     networks:
       - helioponic-net
 

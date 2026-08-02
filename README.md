@@ -487,6 +487,7 @@ docker compose exec backend python -m pytest app/tests/ -v
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | `docker compose up -d` fails / port busy | Port 8000, 1883, or 27018 already in use | Find & stop the process, or change the port mapping in `docker-compose.yml` |
+| `Container helioponic-mosquitto is unhealthy` | Healthcheck timed out waiting for a `$SYS` topic (Mosquitto publishes `$SYS` every 10s by default; older compose used `-W 3`) | Pull the latest `docker-compose.yml` (healthcheck now waits `-W 15`), then `docker compose up -d` again. If it still fails, check `docker compose logs mosquitto` |
 | Backend logs: MongoDB connection refused | MongoDB still starting on first boot | Wait ~10s; it auto-recovers |
 | Backend logs: MQTT not available | Broker still starting | `docker compose logs -f mosquitto`; wait then restart backend |
 | Mobile: `Network request failed` | `API_URL` in `.env` points to `localhost` or wrong IP | Set your computer's **LAN IP** (Step 3.2) |
