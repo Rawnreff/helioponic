@@ -113,7 +113,7 @@ helioponic-mobile/
 |------|---------|---------|
 | Node.js | 18+ | JavaScript runtime |
 | Expo CLI | latest | Development server |
-| Expo Go | latest | Physical device testing |
+| Expo Go | **SDK 57** | Physical device testing (download at https://expo.dev/go) — must match the app's Expo SDK |
 | Backend | running | FastAPI on `http://<ip>:8000` |
 
 ---

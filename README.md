@@ -70,7 +70,7 @@ Install these **before** starting. Versions are the minimums verified with this 
 | **Node.js** | 18+ | Runs the Expo mobile app | https://nodejs.org (LTS recommended) |
 | **npm** | comes with Node | Install mobile dependencies | — |
 | **Python** | 3.11+ | Run backend without Docker / run the simulator | https://www.python.org/downloads/ |
-| **Expo Go** (phone) | latest | Preview the mobile app on a real phone | App Store / Play Store |
+| **Expo Go** (phone) | **SDK 57** | Preview the mobile app on a real phone (must match the app's Expo SDK — the mobile app uses SDK 57) | https://expo.dev/go |
 | **Arduino IDE** | latest | Flash firmware (optional — only for hardware) | https://www.arduino.cc/en/software |
 
 > **Windows tip:** during Python installation, tick **"Add Python to PATH"**.
@@ -227,6 +227,8 @@ A QR code appears in the terminal. On your phone:
 
 - **Android:** open the **Expo Go** app → *Scan QR code*.
 - **iOS:** open the **Camera** app → point at the QR code → tap the Expo Go prompt.
+
+> **Important:** make sure your Expo Go app is the **SDK 57** build (download it from https://expo.dev/go). A newer/older Expo Go build won't run this project's SDK 57 app.
 
 > **No phone handy?** Run `npx expo start --web` to open it in a desktop browser (Expo will prompt to install the web deps on first run), or press `a` / `i` in the Expo terminal to open an Android emulator / iOS simulator.
 
