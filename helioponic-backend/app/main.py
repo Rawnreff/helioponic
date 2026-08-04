@@ -84,6 +84,11 @@ async def lifespan(app: FastAPI):
     # Initialize services
     water_calc = WaterCalculator()
 
+    # Initialize Camera Poller
+    from app.services.camera_poller import CameraPoller
+    camera_poller = CameraPoller()
+    camera_poller.start()
+
     # Initialize MQTT subscriber
     try:
         mqtt_subscriber = MQTTSubscriber(
@@ -190,6 +195,7 @@ async def lifespan(app: FastAPI):
 
     # ── Shutdown ────────────────────────────────────────────────────
     logger.info("Shutting down Helioponic Backend...")
+    camera_poller.stop()
     if mqtt_subscriber:
         await mqtt_subscriber.disconnect()
     await close_db()
@@ -218,7 +224,7 @@ app.add_middleware(
 
 # ── Router Registration ────────────────────────────────────────────────
 
-from app.routers import analytics, auth, devices, websocket, night_mode
+from app.routers import analytics, auth, devices, websocket, night_mode, camera
 
 API_PREFIX = "/api/v1"
 
@@ -227,6 +233,7 @@ app.include_router(auth.router, prefix=API_PREFIX)
 app.include_router(devices.router, prefix=API_PREFIX)
 app.include_router(websocket.router)
 app.include_router(night_mode.router, prefix=API_PREFIX)
+app.include_router(camera.router, prefix=API_PREFIX)
 
 
 # ── Direct entry point (for debugging) ─────────────────────────────────

@@ -161,7 +161,6 @@ export default function PIDScreen() {
   const overridePumps = useSensorStore((s) => s.overridePumps);
   const setOverridePump = useSensorStore((s) => s.setOverridePump);
   const {activeDeviceId} = useAuth();
-  const [showPid, setShowPid] = useState(false);
   const doToggle = useCallback(async (pump: string, s: 0 | 1) => {
     setOverridePump(pump, s);
     try {
@@ -287,36 +286,9 @@ export default function PIDScreen() {
           </View>
         </View>
 
-        {/* ═══════════════ P&ID DIAGRAM — COLLAPSIBLE ═══════════════ */}
+        {/* ═══════════════ P&ID DIAGRAM (ALWAYS VISIBLE) ═══════════════ */}
         <View style={styles.pidSection}>
-          {/* Toggle header */}
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={() => setShowPid((prev) => !prev)}
-            style={styles.pidToggle}
-          >
-            <View style={styles.pidToggleLeft}>
-              <View style={[styles.pidToggleIcon, {backgroundColor: '#00d2ff' + '20'}]}>
-                <Ionicons name="git-branch" size={16} color="#00d2ff" />
-              </View>
-              <View>
-                <Text style={styles.pidToggleTitle}>P&amp;ID Diagram</Text>
-                <Text style={styles.pidToggleSub}>
-                  {showPid ? 'Tap to collapse' : 'Tap to view piping & instrumentation'}
-                </Text>
-              </View>
-            </View>
-            <View style={[styles.pidToggleArrow, {transform: [{rotate: showPid ? '180deg' : '0deg'}]}]}>
-              <Ionicons name="chevron-down" size={18} color="#00d2ff" />
-            </View>
-          </TouchableOpacity>
-
-          {/* Collapsible PID content */}
-          {showPid && (
-            <View style={styles.pidCollapsible}>
-              <PIDDiagram />
-            </View>
-          )}
+          <PIDDiagram />
         </View>
 
         {/* ── Sensor Dashboard ── */}
