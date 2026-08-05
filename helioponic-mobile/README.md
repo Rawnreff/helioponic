@@ -44,7 +44,8 @@ npm install
 
 # 2. Update API URL (edit src/lib/apiClient.ts)
 #    Set API_BASE_URL to your backend's IP address, e.g.:
-#    export const API_BASE_URL = 'http://192.168.1.100:8000/api/v1';
+# OLD: export const API_BASE_URL = 'http://192.168.1.100:8000/api/v1';
+# export const API_BASE_URL = 'http://192.168.10.253:8000/api/v1';
 
 # 3. Start the app
 npx expo start
@@ -124,7 +125,8 @@ Edit `src/lib/apiClient.ts`:
 
 ```typescript
 // For physical device testing (phone on same WiFi)
-export const API_BASE_URL = 'http://192.168.1.100:8000/api/v1';
+// OLD: export const API_BASE_URL = 'http://192.168.1.100:8000/api/v1';
+export const API_BASE_URL = 'http://192.168.10.253:8000/api/v1';
 
 // For emulator (Android)
 // export const API_BASE_URL = 'http://10.0.2.2:8000/api/v1';
@@ -138,7 +140,8 @@ export const API_BASE_URL = 'http://192.168.1.100:8000/api/v1';
 WebSocket connection is configured in `src/context/WebSocketContext.tsx`:
 
 ```typescript
-const WS_URL = `ws://192.168.1.100:8000/ws/pid`;
+// OLD: const WS_URL = `ws://192.168.1.100:8000/ws/pid`;
+const WS_URL = `ws://192.168.10.253:8000/ws/pid`;
 ```
 
 ---

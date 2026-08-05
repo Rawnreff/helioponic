@@ -55,13 +55,15 @@
 #define PH_SLOPE          -5.70f
 #define PH_INTERCEPT      21.34f
 
-#define JARAK_ON          5
-#define JARAK_OFF         2
+#define JARAK_ON          20
+#define JARAK_OFF         15
+#define JARAK_MAX_VALID   400
 #define TDS_ON            95
 #define TDS_OFF           105
 #define PH_MAX            6.5
 #define PH_MIN            5.5
 #define TANK_DEPTH_CM     32.0   // cm — total reservoir depth (sensor-to-bottom, configurable)
+#define RELAY_INVERTED    true
 
 #define ADC_OVERSAMPLE_N  16
 #define SENSOR_LOOP_MS    200
@@ -74,7 +76,7 @@
 #define MANUAL_OVERRIDE_TIMEOUT_MS 1800000
 
 // ═════════════════════════════════════════════════════════════════════════════
-// HYBRID TESTING CONFIG
+// HYBRID TESTING CONFIG192
 // ═════════════════════════════════════════════════════════════════════════════
 // INJECT_TIMEOUT_MS: jika tidak ada data inject selama ini, fallback ke sensor
 // fisik. Set 0 untuk nonaktifkan fallback (tetap di inject mode).
@@ -84,7 +86,8 @@
 #define DEVICE_ID         "HELIO_SIM_001"
 #define FW_VERSION        "3.3.0-hybrid"
 
-#define MQTT_BROKER       "192.168.100.16"
+// OLD: #define MQTT_BROKER       "192.168.100.16"
+#define MQTT_BROKER       "192.168.100.17"
 #define MQTT_PORT         1883
 #define MQTT_CLIENT_ID    "helioponic_esp32_hybrid"
 
@@ -96,8 +99,13 @@
 #define TOPIC_NIGHT_MODE        "helioponic/night_mode/downlink"
 // ═══ HYBRID: topic baru untuk menerima data sensor dari simulate_hybrid.py ═══
 #define TOPIC_INJECT            "helioponic/sensor/inject"
+// ═══ OVERRIDE: topic khusus pH/TDS override dari app (halaman Settings) ═══
+// Dipisah dari TOPIC_INJECT supaya inject simulator (setiap detik) tidak pernah
+// menimpa nilai override yang di-set user di aplikasi.
+#define TOPIC_OVERRIDE          "helioponic/sensor/override"
 
-#define API_BASE_URL          "http://192.168.100.16:8000/api/v1"
+// OLD: #define API_BASE_URL          "http://192.168.100.16:8000/api/v1"
+#define API_BASE_URL          "http://192.168.100.17:8000/api/v1"
 #define CONFIG_ENDPOINT       "/devices/config?device_id="
 
 // =============================================================================
@@ -175,6 +183,15 @@ float           inject_tds         = 0.0f;     // TDS dari inject
 float           inject_ph          = 0.0f;     // pH dari inject
 bool            injectWarningShown = false;    // cegah spam log warning
 // ═════════════════════════════════════════════════════════════════════════════
+// ═════════════════════════════════════════════════════════════════════════════
+// OVERRIDE: pH/TDS dari app (halaman Settings)
+//   active=true  → pakai overridePh/overrideTds untuk current_ph/current_tds
+//   jarak (ultrasonic) TETAP dari sensor fisik — bukan dummy seperti pH/TDS
+// ═════════════════════════════════════════════════════════════════════════════
+bool            sensorOverrideActive = false;  // true = pH/TDS dari app override
+float           overridePh           = 0.0f;   // nilai pH dari app
+float           overrideTds          = 0.0f;   // nilai TDS dari app
+// ═════════════════════════════════════════════════════════════════════════════
 
 // =============================================================================
 // Helper functions
@@ -194,6 +211,12 @@ void flushSerial1Input() {
   while (Serial1.available() > 0) {
     Serial1.read();
   }
+}
+
+void sendPumpCmd(int pumpNum, bool wantOn) {
+  bool cmdBit = RELAY_INVERTED ? !wantOn : wantOn;
+  flushSerial1Input();
+  Serial1.print("P"); Serial1.print(pumpNum); Serial1.println(cmdBit ? ":1" : ":0");
 }
 
 void parseSerial1Line(const char* line) {
@@ -311,8 +334,12 @@ void attemptMQTT() {
     mqttClient.subscribe(TOPIC_NIGHT_MODE, 1);
     // ═══ HYBRID: subscribe ke topic inject ═══
     mqttClient.subscribe(TOPIC_INJECT, 0);  // QoS 0 (cepat, seperti uplink)
+    // ═══ OVERRIDE: subscribe ke topic override pH/TDS dari app (retained) ═══
+    mqttClient.subscribe(TOPIC_OVERRIDE, 1);
     Serial.print("Subscribed to inject topic: ");
     Serial.println(TOPIC_INJECT);
+    Serial.print("Subscribed to override topic: ");
+    Serial.println(TOPIC_OVERRIDE);
   } else {
     Serial.print("failed (rc=");
     Serial.print(mqttClient.state());
@@ -328,6 +355,11 @@ void handleConfigDownlink(const char* message) {
   StaticJsonDocument<256> doc;
   DeserializationError error = deserializeJson(doc, message);
   if (error) return;
+  // Filter per-device: retained message di topic bersama bisa berisi config device lain.
+  if (doc.containsKey("device_id")) {
+    const char* did = doc["device_id"];
+    if (strlen(did) > 0 && strcmp(did, DEVICE_ID) != 0) return;
+  }
   if (doc.containsKey("tank_depth_cm")) runtime_tank_depth = doc["tank_depth_cm"];
   if (doc.containsKey("jarak_on"))  runtime_jarak_on  = doc["jarak_on"];
   if (doc.containsKey("jarak_off")) runtime_jarak_off = doc["jarak_off"];
@@ -361,9 +393,10 @@ void handleNightModeDownlink(const char* message) {
     perintahPompa3 = false; perintahPompa4 = false;
     manualOverridePompa1 = false; manualOverridePompa2 = false;
     manualOverridePompa3 = false; manualOverridePompa4 = false;
-    flushSerial1Input();
-    Serial1.println("P1:0"); Serial1.println("P2:0");
-    Serial1.println("P3:0"); Serial1.println("P4:0");
+    sendPumpCmd(1, false);
+    sendPumpCmd(2, false);
+    sendPumpCmd(3, false);
+    sendPumpCmd(4, false);
   } else {
     Serial.println("NIGHT MODE DEACTIVATED");
     if (doc.containsKey("tank_depth_cm")) runtime_tank_depth = doc["tank_depth_cm"];
@@ -388,28 +421,28 @@ void handleActuatorCommand(const char* message) {
 
   Serial.print("ACTUATOR: received "); Serial.print(pump);
   Serial.print(" -> "); Serial.print(state ? "ON" : "OFF");
-  Serial.print(" (override=true)");
+  Serial.println(" (override=true)");
 
   if (strcmp(pump, "pompa1") == 0 || strcmp(pump, "circ") == 0) {
     perintahPompa1 = (state == 1);
     manualOverridePompa1 = true; manualOverridePompa1Time = millis();
-    flushSerial1Input(); Serial1.print("P1:"); Serial1.println(state ? "1" : "0");
-    Serial.print(" -> sent P1:"); Serial.println(state ? "1" : "0");
+    sendPumpCmd(1, perintahPompa1);
+    Serial.print(" -> sent P1:"); Serial.println(perintahPompa1 ? "1" : "0");
   } else if (strcmp(pump, "pompa2") == 0 || strcmp(pump, "ph_d") == 0) {
     perintahPompa2 = (state == 1);
     manualOverridePompa2 = true; manualOverridePompa2Time = millis();
-    flushSerial1Input(); Serial1.print("P2:"); Serial1.println(state ? "1" : "0");
-    Serial.print(" -> sent P2:"); Serial.println(state ? "1" : "0");
+    sendPumpCmd(2, perintahPompa2);
+    Serial.print(" -> sent P2:"); Serial.println(perintahPompa2 ? "1" : "0");
   } else if (strcmp(pump, "pompa3") == 0 || strcmp(pump, "nut_a") == 0) {
     perintahPompa3 = (state == 1);
     manualOverridePompa3 = true; manualOverridePompa3Time = millis();
-    flushSerial1Input(); Serial1.print("P3:"); Serial1.println(state ? "1" : "0");
-    Serial.print(" -> sent P3:"); Serial.println(state ? "1" : "0");
+    sendPumpCmd(3, perintahPompa3);
+    Serial.print(" -> sent P3:"); Serial.println(perintahPompa3 ? "1" : "0");
   } else if (strcmp(pump, "pompa4") == 0 || strcmp(pump, "nut_b") == 0) {
     perintahPompa4 = (state == 1);
     manualOverridePompa4 = true; manualOverridePompa4Time = millis();
-    flushSerial1Input(); Serial1.print("P4:"); Serial1.println(state ? "1" : "0");
-    Serial.print(" -> sent P4:"); Serial.println(state ? "1" : "0");
+    sendPumpCmd(4, perintahPompa4);
+    Serial.print(" -> sent P4:"); Serial.println(perintahPompa4 ? "1" : "0");
   }
 }
 
@@ -466,6 +499,55 @@ void handleSensorInject(const char* message) {
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
+// OVERRIDE: handleSensorOverride — terima pH/TDS override dari app (Settings)
+// ═════════════════════════════════════════════════════════════════════════════
+void handleSensorOverride(const char* message) {
+  StaticJsonDocument<192> doc;
+  DeserializationError error = deserializeJson(doc, message);
+  if (error) {
+    Serial.print("OVERRIDE: JSON parse error: ");
+    Serial.println(error.c_str());
+    return;
+  }
+
+  // Filter per-device: hanya terima override yang ditujukan untuk device ini.
+  // (Retained message di topic bersama bisa saja berisi override device lain.)
+  if (doc.containsKey("device_id")) {
+    const char* did = doc["device_id"];
+    if (strlen(did) > 0 && strcmp(did, DEVICE_ID) != 0) {
+      Serial.print("OVERRIDE: diabaikan (device_id lain: "); Serial.print(did); Serial.println(")");
+      return;
+    }
+  }
+
+  bool clear = doc["clear_override"] | false;
+  if (clear) {
+    sensorOverrideActive = false;
+    Serial.println("═══════════════════════════════════════════");
+    Serial.println("SENSOR OVERRIDE CLEARED — kembali ke inject/sensor fisik");
+    Serial.println("═══════════════════════════════════════════");
+    return;
+  }
+
+  bool hasPh  = doc.containsKey("current_ph");
+  bool hasTds = doc.containsKey("tds_value");
+  if (!hasPh && !hasTds) {
+    Serial.println("OVERRIDE: payload tanpa current_ph/tds_value, diabaikan");
+    return;
+  }
+
+  if (hasPh)  overridePh  = doc["current_ph"].as<float>();
+  if (hasTds) overrideTds = doc["tds_value"].as<float>();
+  sensorOverrideActive = true;
+
+  Serial.println("═══════════════════════════════════════════");
+  Serial.print("SENSOR OVERRIDE ACTIVE (dari app): ");
+  Serial.print("ph="); Serial.print(overridePh, 1);
+  Serial.print("  tds="); Serial.print(overrideTds, 0);
+  Serial.println();
+  Serial.println("═══════════════════════════════════════════");
+}
+// ═════════════════════════════════════════════════════════════════════════════
 
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
   char message[length + 1];
@@ -482,6 +564,8 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
   
   // ═══ HYBRID: prioritaskan inject topic ═══
   if (strcmp(topic, TOPIC_INJECT) == 0) { handleSensorInject(message); return; }
+  // ═══ OVERRIDE: pH/TDS override dari app ═══
+  if (strcmp(topic, TOPIC_OVERRIDE) == 0) { handleSensorOverride(message); return; }
   
   if (strcmp(topic, TOPIC_ACTUATOR_DOWNLINK) == 0) { handleActuatorCommand(message); return; }
   if (strcmp(topic, TOPIC_NIGHT_MODE) == 0) { handleNightModeDownlink(message); return; }
@@ -642,25 +726,25 @@ void sendPumpCommands() {
   if (perintahPompa1 != lastSentPompa1) {
     lastSentPompa1 = perintahPompa1;
     Serial.print("SEND P1:"); Serial.print(perintahPompa1 ? "1" : "0");
-    flushSerial1Input(); Serial1.print("P1:"); Serial1.println(perintahPompa1 ? "1" : "0");
+    sendPumpCmd(1, perintahPompa1);
     Serial.println(" -> Serial1 OK");
   }
   if (perintahPompa2 != lastSentPompa2) {
     lastSentPompa2 = perintahPompa2;
     Serial.print("SEND P2:"); Serial.print(perintahPompa2 ? "1" : "0");
-    flushSerial1Input(); Serial1.print("P2:"); Serial1.println(perintahPompa2 ? "1" : "0");
+    sendPumpCmd(2, perintahPompa2);
     Serial.println(" -> Serial1 OK");
   }
   if (perintahPompa3 != lastSentPompa3) {
     lastSentPompa3 = perintahPompa3;
     Serial.print("SEND P3:"); Serial.print(perintahPompa3 ? "1" : "0");
-    flushSerial1Input(); Serial1.print("P3:"); Serial1.println(perintahPompa3 ? "1" : "0");
+    sendPumpCmd(3, perintahPompa3);
     Serial.println(" -> Serial1 OK");
   }
   if (perintahPompa4 != lastSentPompa4) {
     lastSentPompa4 = perintahPompa4;
     Serial.print("SEND P4:"); Serial.print(perintahPompa4 ? "1" : "0");
-    flushSerial1Input(); Serial1.print("P4:"); Serial1.println(perintahPompa4 ? "1" : "0");
+    sendPumpCmd(4, perintahPompa4);
     Serial.println(" -> Serial1 OK");
   }
 }
@@ -765,39 +849,32 @@ void loop() {
     lastSensorMillis = now;
 
     // ═══════════════════════════════════════════════════════════════════════
-    // HYBRID: Pilih sumber data sensor
-    //   injectModeActive=true  → pakai data dari simulate_hybrid.py
-    //   injectModeActive=false → baca sensor fisik seperti biasa
+    // Pilih sumber data sensor (per-field):
+    //   jarak (ultrasonic) → SELALU dari sensor fisik (bukan dummy)
+    //   pH/TDS → prioritas: 1) override app 2) inject simulator 3) sensor fisik
     // ═══════════════════════════════════════════════════════════════════════
-    if (injectModeActive) {
-      // ── Pakai data dari MQTT inject ──
-      // Konversi ke tipe yang sesuai dengan variabel global
-      jarakCm     = (int)round(inject_jarak);
+
+    // ── Jarak: selalu baca sensor fisik ultrasonik ──
+    digitalWrite(TRIG_PIN, LOW);
+    delayMicroseconds(2);
+    digitalWrite(TRIG_PIN, HIGH);
+    delayMicroseconds(10);
+    digitalWrite(TRIG_PIN, LOW);
+    long durasi = pulseIn(ECHO_PIN, HIGH, 30000);
+    jarakCm = durasi * 0.034 / 2;
+    if (jarakCm > (int)round(runtime_tank_depth) || jarakCm <= 0) jarakCm = 999;
+
+    // ── pH/TDS: prioritas override app > inject simulator > sensor fisik ──
+    if (sensorOverrideActive) {
+      // Dari app (halaman Settings) — nilai yang di-set user
+      current_tds = overrideTds;
+      current_ph  = overridePh;
+    } else if (injectModeActive) {
+      // Dari simulate_hybrid.py (physics engine)
       current_tds = inject_tds;
       current_ph  = inject_ph;
-      
-      // Debug log setiap 5 detik
-      static unsigned long lastInjectSensorLog = 0;
-      if (now - lastInjectSensorLog >= 5000) {
-        lastInjectSensorLog = now;
-        Serial.print("[INJECT] jarak="); Serial.print(jarakCm);
-        Serial.print("cm  tds="); Serial.print(current_tds, 0);
-        Serial.print("ppm  ph="); Serial.println(current_ph, 1);
-      }
     } else {
-      // ── Baca sensor fisik (original behavior) ──
-      
-      // Read ultrasonic
-      digitalWrite(TRIG_PIN, LOW);
-      delayMicroseconds(2);
-      digitalWrite(TRIG_PIN, HIGH);
-      delayMicroseconds(10);
-      digitalWrite(TRIG_PIN, LOW);
-      long durasi = pulseIn(ECHO_PIN, HIGH, 30000);
-      jarakCm = durasi * 0.034 / 2;
-      if (jarakCm > (int)round(runtime_tank_depth) || jarakCm <= 0) jarakCm = 999;
-
-      // Read TDS
+      // Sensor fisik (TDS & pH)
       delayMicroseconds(200);
       float tds_voltage = readAnalogVoltage(TDS_SENSOR_PIN);
       float tds_value = 0.0f;
@@ -812,12 +889,21 @@ void loop() {
       }
       current_tds = tds_value;
 
-      // Read pH
       delayMicroseconds(200);
       float ph_voltage = readAnalogVoltage(PH_SENSOR_PIN);
       current_ph = PH_SLOPE_RUNTIME * ph_voltage + PH_INTERCEPT_RUNTIME;
       if (current_ph < 0) current_ph = 0;
       if (current_ph > 14) current_ph = 14;
+    }
+
+    // Debug log sumber data setiap 5 detik
+    static unsigned long lastSensorLog = 0;
+    if (now - lastSensorLog >= 5000) {
+      lastSensorLog = now;
+      const char* src = sensorOverrideActive ? "OVERRIDE(app)" : (injectModeActive ? "INJECT(sim)" : "PHYSICAL");
+      Serial.print("["); Serial.print(src); Serial.print("] jarak="); Serial.print(jarakCm);
+      Serial.print("cm  tds="); Serial.print(current_tds, 0);
+      Serial.print("ppm  ph="); Serial.println(current_ph, 1);
     }
 
     // Clear expired overrides

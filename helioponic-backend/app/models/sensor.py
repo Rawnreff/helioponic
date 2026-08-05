@@ -32,10 +32,10 @@ class SensorReading(BaseModel):
     jarak_cm: float = 999       # Ultrasonic distance (cm), 999 = out of range, supports decimals (e.g. 1.3cm)
     tds_value: float = 0.0      # TDS in ppm
     current_ph: float = 0.0     # pH value (0.0–14.0)
-    pompa1: int = Field(..., ge=0, le=1)  # Pump 1 (water circulation/refill) — REQUIRED: 0 or 1
-    pompa2: int = Field(..., ge=0, le=1)  # Pump 2 (pH DOWN dosing) — REQUIRED: 0 or 1
-    pompa3: int = Field(..., ge=0, le=1)  # Pump 3 (Nutrisi A dosing) — REQUIRED: 0 or 1
-    pompa4: int = Field(..., ge=0, le=1)  # Pump 4 (Nutrisi B dosing) — REQUIRED: 0 or 1
+    pompa1: int = Field(0, ge=0, le=1)  # Pump 1 (water circulation/refill) — 0 or 1
+    pompa2: int = Field(0, ge=0, le=1)  # Pump 2 (pH DOWN dosing) — 0 or 1
+    pompa3: int = Field(0, ge=0, le=1)  # Pump 3 (Nutrisi A dosing) — 0 or 1
+    pompa4: int = Field(0, ge=0, le=1)  # Pump 4 (Nutrisi B dosing) — 0 or 1
 
 
 class SensorRecord(BaseModel):

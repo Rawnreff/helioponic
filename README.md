@@ -193,11 +193,13 @@ Create a `.env` file inside `helioponic-mobile/`:
 
 ```bash
 # helioponic-mobile/.env
-API_URL=http://192.168.1.100:8000/api/v1
-WS_URL=ws://192.168.1.100:8000/ws/pid
+# OLD: API_URL=http://192.168.1.100:8000/api/v1
+API_URL=http://192.168.10.253:8000/api/v1
+# OLD: WS_URL=ws://192.168.1.100:8000/ws/pid
+WS_URL=ws://192.168.10.253:8000/ws/pid
 ```
 
-Replace `192.168.1.100` with **your computer's LAN IP**. Find it with:
+Replace `192.168.10.253` (old: `192.168.1.100`) with **your computer's LAN IP**. Find it with:
 
 ```bash
 # Windows
@@ -209,7 +211,7 @@ ifconfig
 ip a
 ```
 
-> Without a `.env`, the app falls back to a hard-coded host in `app.config.js` (`192.168.100.16`), which likely won't match your network — so always create the `.env`.
+> Without a `.env`, the app falls back to a hard-coded host in `app.config.js` (`192.168.10.253`, old: `192.168.100.16`), which likely won't match your network — so always create the `.env`.
 >
 > **Windows users:** if `cp` isn't recognized in your terminal, just create `helioponic-mobile/.env` as a new text file (no extension) with the two lines above — the contents are all that matter.
 
@@ -402,8 +404,10 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
    #define WIFI_PASSWORD    "YourWiFiPassword"
    #define MQTT_USER        "helioponic"
    #define MQTT_PASS        "helioponic_mqtt_2024"
-   #define MQTT_BROKER      "192.168.1.100"        // your computer's LAN IP
-   #define API_BASE_URL     "http://192.168.1.100:8000/api/v1"
+   // OLD: #define MQTT_BROKER      "192.168.1.100"        // your computer's LAN IP
+   #define MQTT_BROKER      "192.168.10.253"        // your computer's LAN IP
+   // OLD: #define API_BASE_URL     "http://192.168.1.100:8000/api/v1"
+   #define API_BASE_URL     "http://192.168.10.253:8000/api/v1"
    #define DEVICE_ID        "HELIO_001"            // must match the app registration
    ```
 

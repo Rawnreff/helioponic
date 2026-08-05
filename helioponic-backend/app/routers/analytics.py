@@ -27,6 +27,7 @@ router = APIRouter(tags=["analytics"])
 
 # Global references (set by main.py)
 mqtt_actuator_publish = None
+mqtt_override_publish = None  # async callable → helioponic/sensor/override (retained)
 websocket_broadcast = None  # async callable for WebSocket hub.broadcast()
 
 
@@ -302,6 +303,71 @@ async def control_pump(
 
     logger.info(f"Pump control: device_id={device_id}, pump={pump}, state={state}")
     return {"status": "ok", "pump": pump, "state": state}
+
+
+class SensorOverrideRequest(BaseModel):
+    device_id: str = "HELIO_001"
+    active: bool = True
+    current_ph: Optional[float] = None
+    tds_value: Optional[float] = None
+
+
+@router.post("/sensors/override")
+async def sensor_override(
+    req: SensorOverrideRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    """Send a pH/TDS override command to the ESP32 via dedicated MQTT topic.
+
+    Published to helioponic/sensor/override (QoS 1, retained) — a separate topic
+    from helioponic/sensor/inject so the hybrid simulator's continuous physics
+    injects can never overwrite the app-Settings override values.
+    """
+    await verify_device_access(db, req.device_id, user_id)
+
+    if not mqtt_override_publish:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="MQTT broker unavailable")
+
+    payload: dict = {"device_id": req.device_id}
+    if req.active:
+        if req.current_ph is not None:
+            payload["current_ph"] = req.current_ph
+        if req.tds_value is not None:
+            payload["tds_value"] = req.tds_value
+        if "current_ph" not in payload and "tds_value" not in payload:
+            raise HTTPException(status_code=400, detail="Override must include current_ph and/or tds_value")
+    else:
+        payload["clear_override"] = True
+
+    await mqtt_override_publish(payload)
+
+    # Broadcast the override immediately so the dashboard updates while ESP32 processes it
+    latest = await db.sensor_logs.find_one(
+        {"device_id": req.device_id},
+        sort=[("recorded_at", -1)],
+    )
+    if websocket_broadcast and latest:
+        ws_payload = {
+            "type": "sensor_update",
+            "device_id": req.device_id,
+            "ts": int(datetime.now(UTC).timestamp()),
+            "jarak_cm": latest.get("jarak_cm", 999),
+            "tds_value": req.tds_value if req.tds_value is not None else latest.get("tds_value", 0),
+            "current_ph": req.current_ph if req.current_ph is not None else latest.get("current_ph", 0),
+            "pompa1": latest.get("pompa1", 0),
+            "pompa2": latest.get("pompa2", 0),
+            "pompa3": latest.get("pompa3", 0),
+            "pompa4": latest.get("pompa4", 0),
+            "night_mode": False,
+            "auto_enabled": True,
+            "water_level_pct": latest.get("water_level_pct", 0),
+            "tank_depth_cm": latest.get("tank_depth_cm", 32.0),
+            "recorded_at": datetime.now(UTC).isoformat(),
+        }
+        await websocket_broadcast(ws_payload)
+
+    return {"status": "ok", "message": "Override command sent"}
 
 
 # ─── POST /sensors/reading (public, for IoT simulation) ─────────────────

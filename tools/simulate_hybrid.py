@@ -33,7 +33,8 @@ Key differences from simulate.py:
 Usage:
   python tools/simulate_hybrid.py                                    # Start simulation
   python tools/simulate_hybrid.py --device HELIO_CUSTOM              # Custom device ID
-  python tools/simulate_hybrid.py --api http://192.168.100.16:8000/api/v1  # Custom API
+  python tools/simulate_hybrid.py --api http://192.168.100.17:8000/api/v1  # Custom API
+#   python tools/simulate_hybrid.py --api http://192.168.10.253:8000/api/v1  # Custom API
   python tools/simulate_hybrid.py --register                         # Register test user first
   python tools/simulate_hybrid.py --scenario water-low               # Start with low water
   python tools/simulate_hybrid.py --scenario cycle                   # Cycle through states
@@ -93,6 +94,7 @@ TOPIC_CONFIG   = "helioponic/config/downlink"       # thresholds → ESP32
 # Topics — subscribe (monitoring)
 TOPIC_UPLINK   = "helioponic/sensor/uplink"         # ESP32 → Backend (pump feedback)
 TOPIC_DOWNLINK = "helioponic/actuator/downlink"     # Backend → ESP32 (manual override)
+TOPIC_OVERRIDE = "helioponic/sensor/override"       # Backend → ESP32 (pH/TDS override from app Settings)
 
 TEST_USER_EMAIL = "sim@helioponic.io"
 TEST_USER_PASSWORD = "sim123"
@@ -339,6 +341,9 @@ class HybridSimulatorV2:
                  scenario: str = "normal",
                  thresholds: dict | None = None,
                  register_first: bool = False,
+                 auth_email: str | None = None,
+                 auth_password: str | None = None,
+                 token: str | None = None,
                  broker: str = MQTT_BROKER_DEFAULT,
                  port: int = MQTT_PORT_DEFAULT,
                  mqtt_user: Optional[str] = None,
@@ -353,6 +358,10 @@ class HybridSimulatorV2:
         self.running = True
         self.max_publishes = 0
         self.publish_count = 0
+        self._register_first = register_first
+        self.auth_email = auth_email
+        self.auth_password = auth_password
+        self.token = token
 
         # ── ESP32 pump state feedback (updated via uplink) ──
         self._esp32_p1 = 0
@@ -388,6 +397,13 @@ class HybridSimulatorV2:
         self.alarm_was_active = False
         self.last_alarm_time = 0.0
 
+        # ── Sensor override state (pH/TDS from app Settings) ──
+        # Mirrored from the backend's retained helioponic/sensor/override topic so
+        # the console can display when the ESP32 is using app-override values.
+        self.sensor_override_active = False
+        self.sensor_override_ph = None
+        self.sensor_override_tds = None
+
         # ── REST API client ──
         self.token: str | None = None
         self._register_first = register_first
@@ -413,12 +429,36 @@ class HybridSimulatorV2:
 
         if self._register_first:
             await self._register()
-        await self._login()
+
+        if not self.token:
+            await self._login()
+
+        if self.token:
+            await self._ensure_device_registered()
+        else:
+            logger.warning(
+                "No JWT token available; backend auth-protected operations like "
+                "device config and automation polling may fail. "
+                "Use --email/--password to authenticate or provide --token."
+            )
+
         await self._fetch_device_config()
         await self._fetch_automation_rules()
 
-        # Push initial thresholds to ESP32
-        await self._push_thresholds_to_esp32()
+        # Push initial thresholds to ESP32 — ONLY when authenticated, because
+        # without a JWT the simulator falls back to compile-time defaults (e.g.
+        # tank_depth=32) which would OVERWRITE the thresholds the user set in the
+        # app (e.g. tank_depth=35). The backend itself publishes config/downlink
+        # (retained) when the user saves settings in the mobile app.
+        if self.token:
+            await self._push_thresholds_to_esp32()
+        else:
+            logger.warning(
+                "Skipping threshold push to ESP32 (no JWT). The thresholds set in "
+                "the mobile app are synced directly by the backend via MQTT "
+                "config/downlink — start the simulator with --email/--password to "
+                "let the simulator mirror them as well."
+            )
 
         scenario_desc = SCENARIO_PRESETS.get(self.scenario_name, {}).get("desc", "Unknown")
         print()
@@ -482,7 +522,8 @@ class HybridSimulatorV2:
             # Subscribe for ESP32 feedback (pump states) + manual override monitoring
             client.subscribe(TOPIC_UPLINK, qos=0)
             client.subscribe(TOPIC_DOWNLINK, qos=1)
-            logger.info(f"MQTT connected, subscribed: {TOPIC_UPLINK}, {TOPIC_DOWNLINK}")
+            client.subscribe(TOPIC_OVERRIDE, qos=1)
+            logger.info(f"MQTT connected, subscribed: {TOPIC_UPLINK}, {TOPIC_DOWNLINK}, {TOPIC_OVERRIDE}")
         else:
             logger.warning(f"MQTT connect failed (rc={rc})")
 
@@ -506,6 +547,22 @@ class HybridSimulatorV2:
                         "tds_value": data.get("tds_value", 0),
                         "current_ph": data.get("current_ph", 0),
                     }
+
+            elif topic == TOPIC_OVERRIDE:
+                # pH/TDS override from the app Settings (retained by backend)
+                if data.get("clear_override", False):
+                    self.sensor_override_active = False
+                    self.sensor_override_ph = None
+                    self.sensor_override_tds = None
+                    logger.info("\033[95m[SENSOR OVERRIDE CLEARED] — ESP32 kembali ke nilai inject/physics\033[0m")
+                elif "current_ph" in data or "tds_value" in data:
+                    self.sensor_override_active = True
+                    self.sensor_override_ph = data.get("current_ph")
+                    self.sensor_override_tds = data.get("tds_value")
+                    logger.info(
+                        f"\033[95m[SENSOR OVERRIDE ACTIVE] — ESP32 memakai nilai dari app: "
+                        f"ph={self.sensor_override_ph} tds={self.sensor_override_tds}\033[0m"
+                    )
 
             elif topic == TOPIC_DOWNLINK:
                 pump = data.get("pump")
@@ -545,6 +602,7 @@ class HybridSimulatorV2:
         """Push current thresholds to ESP32 via config/downlink."""
         payload = {
             "device_id": self.device_id,
+            "tank_depth_cm": self.tank_depth_cm,
             "jarak_on": self.hysteresis.jarak_on,
             "jarak_off": self.hysteresis.jarak_off,
             "tds_on": self.hysteresis.tds_on,
@@ -563,12 +621,14 @@ class HybridSimulatorV2:
     async def _register(self):
         if not self._http:
             return
+        email = self.auth_email or TEST_USER_EMAIL
+        password = self.auth_password or TEST_USER_PASSWORD
         try:
             r = await self._http.post(
                 f"{self.api_base}/auth/register",
                 json={
-                    "email": TEST_USER_EMAIL,
-                    "password": TEST_USER_PASSWORD,
+                    "email": email,
+                    "password": password,
                     "name": "Hybrid Simulation User",
                     "device_id": self.device_id,
                     "device_name": f"{self.device_id} (Hybrid Sim)",
@@ -580,25 +640,86 @@ class HybridSimulatorV2:
                 logger.info("Registration successful (JWT obtained)")
             elif r.status_code == 409:
                 logger.info("User/device already registered")
+            else:
+                logger.warning(
+                    f"Register failed with status {r.status_code}: {r.text}"
+                )
         except Exception as e:
             logger.warning(f"Register failed: {e}")
 
     async def _login(self):
-        if not self._http:
+        if not self._http or self.token:
             return
+        email = self.auth_email or TEST_USER_EMAIL
+        password = self.auth_password or TEST_USER_PASSWORD
         try:
             r = await self._http.post(
                 f"{self.api_base}/auth/login",
-                json={"email": TEST_USER_EMAIL, "password": TEST_USER_PASSWORD},
+                json={"email": email, "password": password},
                 timeout=10,
             )
             if r.status_code == 200:
                 self.token = r.json()["token"]
                 logger.info("Logged in successfully (JWT token obtained)")
+            elif r.status_code == 401:
+                logger.warning(
+                    "Login failed — invalid credentials or user not registered. "
+                    "Use --register or update --email/--password."
+                )
             else:
-                logger.warning("Login failed — try --register")
+                logger.warning(
+                    f"Login failed with status {r.status_code}: {r.text}"
+                )
         except Exception as e:
             logger.warning(f"Login failed: {e}")
+
+    async def _ensure_device_registered(self):
+        if not self._http or not self.token:
+            return
+        headers = {"Authorization": f"Bearer {self.token}"}
+        email = self.auth_email or TEST_USER_EMAIL
+        try:
+            r = await self._http.get(
+                f"{self.api_base}/devices",
+                headers=headers,
+                timeout=10,
+            )
+            if r.status_code != 200:
+                logger.warning(
+                    f"Could not verify registered devices for user {email}: "
+                    f"HTTP {r.status_code}"
+                )
+                return
+            device_ids = [d.get("device_id") for d in r.json().get("devices", [])]
+            if self.device_id in device_ids:
+                return
+        except Exception as e:
+            logger.warning(f"Could not verify registered devices: {e}")
+            return
+
+        try:
+            r = await self._http.post(
+                f"{self.api_base}/devices",
+                json={"device_id": self.device_id, "name": f"{self.device_id} (Hybrid Sim)"},
+                headers=headers,
+                timeout=10,
+            )
+            if r.status_code in (200, 201):
+                logger.info(
+                    f"Device {self.device_id} registered to authenticated account. "
+                    "Hybrid simulator data will now appear for this user."
+                )
+            elif r.status_code == 409:
+                logger.warning(
+                    f"Device {self.device_id} is already registered by another account. "
+                    "Ensure the mobile app uses the same active device ID."
+                )
+            else:
+                logger.warning(
+                    f"Failed to register device {self.device_id}: HTTP {r.status_code} {r.text}"
+                )
+        except Exception as e:
+            logger.warning(f"Failed to register device {self.device_id}: {e}")
 
     # ── API Polling ────────────────────────────────────────────────────
 
@@ -879,12 +1000,19 @@ class HybridSimulatorV2:
                     p3 != self._esp32_p3 or p4 != self._esp32_p4):
                     esp32_diff = f" \033[90mESP32: P1={self._esp32_p1} P2={self._esp32_p2} P3={self._esp32_p3} P4={self._esp32_p4}\033[0m"
 
+                # Marker when the ESP32 is using app-Settings override values for
+                # pH/TDS (jarak tetap dari sensor fisik) — so it's clear the
+                # physics values shown here are NOT what the ESP32/app display.
+                override_note = ""
+                if self.sensor_override_active:
+                    override_note = " \033[95m[OVERRIDE: app pH/TDS -> ESP32, jarak fisik]\033[0m"
+
                 print(f"\033[92m[OK]\033[0m "
                       f"jarak=\033[96m{readings['jarak_cm']}cm\033[0m "
                       f"tds=\033[96m{readings['tds_value']}ppm\033[0m "
                       f"ph=\033[96m{readings['current_ph']}\033[0m "
                       f"P1={p1_s} P2={p2_s} P3={p3_s} P4={p4_s}"
-                      f"{display_tag}{esp32_diff}")
+                      f"{display_tag}{esp32_diff}{override_note}")
 
                 if self.max_publishes > 0 and self.publish_count >= self.max_publishes:
                     logger.info(f"Reached max publishes ({self.max_publishes})")
@@ -955,6 +1083,12 @@ Env vars:
                         help=f"Device ID (default: {DEVICE_ID_DEFAULT})")
     parser.add_argument("--api", default="http://localhost:8000/api/v1",
                         help="Backend API base URL (default: http://localhost:8000/api/v1)")
+    parser.add_argument("--email", default=None,
+                        help="Authentication email for an existing backend user")
+    parser.add_argument("--password", default=None,
+                        help="Authentication password for an existing backend user")
+    parser.add_argument("--token", default=None,
+                        help="Use an existing JWT token instead of logging in")
     parser.add_argument("--scenario", default="normal",
                         choices=list(SCENARIO_PRESETS.keys()),
                         help="Initial scenario preset (default: normal)")
@@ -986,6 +1120,9 @@ Env vars:
         scenario=args.scenario,
         thresholds=thresholds,
         register_first=args.register,
+        auth_email=args.email,
+        auth_password=args.password,
+        token=args.token,
         broker=args.broker,
         port=args.port,
         mqtt_user=args.mqtt_user,

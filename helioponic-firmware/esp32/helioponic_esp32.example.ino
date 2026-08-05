@@ -118,7 +118,8 @@
 #define DEVICE_ID         "HELIO_SIM_001"
 #define FW_VERSION        "3.3.0"
 
-#define MQTT_BROKER       "192.168.1.100"
+// OLD: #define MQTT_BROKER       "192.168.1.100"
+#define MQTT_BROKER       "192.168.10.253"
 #define MQTT_PORT         1883
 #define MQTT_CLIENT_ID    "helioponic_esp32_sim"
 
@@ -129,7 +130,8 @@
 #define TOPIC_ACTUATOR_DOWNLINK "helioponic/actuator/downlink"
 #define TOPIC_NIGHT_MODE        "helioponic/night_mode/downlink"
 
-#define API_BASE_URL          "http://192.168.1.100:8000/api/v1"
+// OLD: #define API_BASE_URL          "http://192.168.1.100:8000/api/v1"
+#define API_BASE_URL          "http://192.168.10.253:8000/api/v1"
 #define CONFIG_ENDPOINT       "/devices/config?device_id="
 
 // =============================================================================

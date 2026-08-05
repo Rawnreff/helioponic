@@ -4,6 +4,7 @@ Uses mongomock_motor for an in-memory MongoDB (no real DB needed).
 FastAPI testing with httpx.AsyncClient.
 """
 
+import pytest
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
 from mongomock_motor import AsyncMongoMockClient
@@ -12,6 +13,20 @@ from app.core.config import settings
 from app.core.database import get_database
 from app.core.auth import hash_password, create_access_token
 from app.main import app
+from app.mqtt.subscriber import _mqtt_last_persist
+
+
+@pytest.fixture(autouse=True)
+def _reset_mqtt_throttle_state():
+    """Reset the module-level 2-minute ingestion throttle between tests.
+
+    _mqtt_last_persist is a module-level dict shared across tests; without
+    resetting it, a device persisted by one test throttles the next test's
+    writes (120s window), causing empty sensor_records / IndexError.
+    """
+    _mqtt_last_persist.clear()
+    yield
+    _mqtt_last_persist.clear()
 
 
 @pytest_asyncio.fixture

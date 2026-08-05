@@ -1,7 +1,8 @@
 """Quick data seeder — posts realistic sensor readings for testing the mobile app."""
 import httpx, time, random
 
-BASE = "http://192.168.100.16:8000/api/v1"
+BASE = "http://192.168.100.17:8000/api/v1"
+# BASE = "http://192.168.10.253:8000/api/v1"
 DEVICE = "HELIO_DBG"
 readings = []
 

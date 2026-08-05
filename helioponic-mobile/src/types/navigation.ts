@@ -1,6 +1,6 @@
 export type RootStackParamList = {
   Auth: undefined;
-  MainTabs: {deviceId?: string};
+  MainTabs: { deviceId?: string };
   Profile: undefined;
   Notifications: undefined;
   DeviceOnboarding: undefined;
@@ -11,4 +11,5 @@ export type MainTabParamList = {
   PID: undefined;
   Automation: undefined;
   Analytics: undefined;
+  Settings: undefined;
 };

@@ -787,7 +787,12 @@ class MQTTSubscriber:
     # ── MQTT publish methods (thread-safe) ────────────────────────────────
 
     async def publish_downlink(self, config_payload: dict):
-        """Publish threshold config to ESP32 via MQTT (QoS 1)."""
+        """Publish threshold config to ESP32 via MQTT (QoS 1, retained).
+
+        Retained=True so an ESP32 that (re)connects later immediately receives
+        the latest thresholds (e.g. tank_depth_cm changed from the app) without
+        waiting for a new config update.
+        """
         if not self._client:
             return
         payload = json.dumps(config_payload)
@@ -795,6 +800,7 @@ class MQTTSubscriber:
             "helioponic/config/downlink",
             payload=payload,
             qos=1,
+            retain=True,
         )
         logger.info(f"Published config to helioponic/config/downlink: {payload} (rc={info.rc})")
 
@@ -821,3 +827,32 @@ class MQTTSubscriber:
             qos=1,
         )
         logger.info(f"Published actuator: {payload} (rc={info.rc})")
+
+    async def publish_sensor_inject(self, payload: dict):
+        """Publish sensor override values to the ESP32 via MQTT inject topic."""
+        if not self._client:
+            return
+        info = self._client.publish(
+            "helioponic/sensor/inject",
+            payload=json.dumps(payload),
+            qos=1,
+        )
+        logger.info(f"Published sensor override inject: {json.dumps(payload)} (rc={info.rc})")
+
+    async def publish_sensor_override(self, payload: dict):
+        """Publish pH/TDS override (from app Settings) to ESP32 via MQTT (QoS 1, retained).
+
+        Uses a DEDICATED topic (helioponic/sensor/override) so the override set in the
+        app Settings is NOT overwritten by the hybrid simulator's continuous inject
+        publishes on helioponic/sensor/inject. Retained=True lets an ESP32 that
+        (re)connects later immediately receive the current override state.
+        """
+        if not self._client:
+            return
+        info = self._client.publish(
+            "helioponic/sensor/override",
+            payload=json.dumps(payload),
+            qos=1,
+            retain=True,
+        )
+        logger.info(f"Published sensor override to helioponic/sensor/override: {json.dumps(payload)} (rc={info.rc})")
