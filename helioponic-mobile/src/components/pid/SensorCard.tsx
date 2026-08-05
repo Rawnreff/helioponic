@@ -103,8 +103,8 @@ const SensorCard: React.FC<SensorCardProps> = ({
     const upperVal = String(value ?? "").toUpperCase();
     const isOffline = (value && typeof value === "string" && (upperVal.includes("API") || upperVal === "XX")) ||
         (values && values.some(v => typeof v.value === "string" && (v.value.toUpperCase().includes("API") || v.value.toUpperCase() === "XX")));
-    const isDisease = upperVal === "OFF" || upperVal.includes("BERCAK") || upperVal.includes("EMBUN") || upperVal.includes("BUSUK") || upperVal.includes("TIPBURN") || upperVal.includes("SAKIT") || upperVal.includes("DISEASE");
-    const isHealthy = upperVal === "ON" || upperVal === "AUTO" || upperVal === "HEATING" || upperVal === "COOLING" || upperVal === "STERIL" || upperVal === "SEHAT" || upperVal === "HEALTHY" || upperVal === "NORMAL";
+    const isDisease = upperVal === "OFF" || upperVal === "OFFLINE" || upperVal.includes("BERCAK") || upperVal.includes("EMBUN") || upperVal.includes("BUSUK") || upperVal.includes("TIPBURN") || upperVal.includes("SAKIT") || upperVal.includes("DISEASE");
+    const isHealthy = upperVal === "ON" || upperVal === "ONLINE" || upperVal === "AUTO" || upperVal === "HEATING" || upperVal === "COOLING" || upperVal === "STERIL" || upperVal === "SEHAT" || upperVal === "HEALTHY" || upperVal === "NORMAL";
     const isStandby = upperVal === "STANDBY" || upperVal.includes("NO PLANT") || upperVal.includes("NOT DETECTED") || upperVal.includes("TIDAK");
 
     let displayTextColor = valueTextColor;
