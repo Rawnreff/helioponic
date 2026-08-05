@@ -52,7 +52,7 @@ SIM_PASSWORD="sim123"
 SENSOR_INTERVAL=0.2     # 200ms per sensor cycle
 PUBLISH_INTERVAL=1.0    # 1000ms per publish cycle
 HEARTBEAT_INTERVAL=30   # 30 seconds between heartbeats
-OVERRIDE_TIMEOUT=1800   # 30 minutes auto-clear
+OVERRIDE_TIMEOUT=30     # 30 seconds auto-clear (matches firmware's 30s manual override)
 ALARM_COOLDOWN=60       # 60 seconds alarm cooldown
 FW_VERSION="3.3.0"
 

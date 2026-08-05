@@ -118,7 +118,7 @@ SENSOR_INTERVAL = 0.2       # 200ms sensor cycle
 PUBLISH_INTERVAL = 1.0      # 1000ms = 5 sensor cycles
 HEARTBEAT_INTERVAL = 30     # 30 seconds = 150 sensor cycles
 POLL_INTERVAL = 6           # 6 seconds = 30 sensor cycles
-OVERRIDE_TIMEOUT = 1800     # 30 minutes auto-clear (matches simulate.py)
+OVERRIDE_TIMEOUT = 30       # 30 seconds auto-clear (matches firmware's 30s manual override)
 
 # Pump names for override tracking
 ALL_PUMPS = ["pompa1", "pompa2", "pompa3", "pompa4"]
@@ -811,6 +811,15 @@ class HybridSimulatorV2:
                     self.auto_enabled = new_auto
                     status = "\033[92mENABLED\033[0m" if new_auto else "\033[91mDISABLED\033[0m"
                     logger.info(f"\033[93mAUTO MODE: {status}\033[0m")
+                    if new_auto:
+                        # Auto diaktifkan ulang → bersihkan manual override lokal
+                        # supaya indikator [AUTO] langsung kembali (konsisten dengan
+                        # firmware ESP32 yang membersihkan override saat auto ON).
+                        for pump in ALL_PUMPS:
+                            if self.overrides[pump] is not None:
+                                self.overrides[pump] = None
+                                self.override_times[pump] = 0.0
+                                logger.info(f"\033[93mOVERRIDE CLEARED: {pump} (auto re-enabled)\033[0m")
         except Exception as e:
             logger.debug(f"Automation fetch failed: {e}")
 
@@ -838,7 +847,7 @@ class HybridSimulatorV2:
     # ── Override Expiry ────────────────────────────────────────────────
 
     def _clear_expired_overrides(self):
-        """Clear manual overrides older than OVERRIDE_TIMEOUT (30 min).
+        """Clear manual overrides older than OVERRIDE_TIMEOUT (30 s).
 
         Uses per-pump timestamps so each override expires independently.
         Matches simulate.py exactly.

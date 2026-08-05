@@ -166,6 +166,7 @@ async def lifespan(app: FastAPI):
     if mqtt_subscriber:
         analytics_router.mqtt_actuator_publish = mqtt_subscriber.publish_actuator
         analytics_router.mqtt_override_publish = mqtt_subscriber.publish_sensor_override
+        devices_router.mqtt_automation_publish = mqtt_subscriber.publish_automation_rules
 
     # Wire night mode publish callback into night_mode router
     async def _publish_night_mode(night_mode_payload: dict):

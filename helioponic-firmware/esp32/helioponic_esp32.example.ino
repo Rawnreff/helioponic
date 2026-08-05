@@ -54,6 +54,9 @@
 //   Subscribe: helioponic/config/downlink   - Threshold updates (QoS 1)
 //   Subscribe: helioponic/actuator/downlink - Pump commands (QoS 1)
 //   Subscribe: helioponic/night_mode/downlink - Night mode toggle (QoS 1)
+//   Subscribe: helioponic/automation/downlink - Auto-Pump state (retained, QoS 1)
+//     auto_enabled=true  → bang-bang runs + manual overrides cleared (no restart)
+//     auto_enabled=false → bang-bang paused (manual control only)
 //
 // Startup Sequence:
 //   1. Init hardware (relay OFF, serial comm)
@@ -113,7 +116,7 @@
 #define ALARM_COOLDOWN_MS 60000
 #define HTTP_TIMEOUT_MS   5000
 #define SERIAL_BAUD       115200
-#define MANUAL_OVERRIDE_TIMEOUT_MS 1800000
+#define MANUAL_OVERRIDE_TIMEOUT_MS 30000   // 30 seconds (was 30 min) — manual override only holds auto briefly, then auto resumes
 
 #define DEVICE_ID         "HELIO_SIM_001"
 #define FW_VERSION        "3.3.0"
@@ -129,6 +132,7 @@
 #define TOPIC_DOWNLINK          "helioponic/config/downlink"
 #define TOPIC_ACTUATOR_DOWNLINK "helioponic/actuator/downlink"
 #define TOPIC_NIGHT_MODE        "helioponic/night_mode/downlink"
+#define TOPIC_AUTOMATION_DOWNLINK "helioponic/automation/downlink"
 
 // OLD: #define API_BASE_URL          "http://192.168.1.100:8000/api/v1"
 #define API_BASE_URL          "http://192.168.10.253:8000/api/v1"
@@ -175,6 +179,7 @@ float runtime_ph_min    = PH_MIN;
 bool nightModeActive = false;
 bool alarmWasActive = false;
 unsigned long lastAlarmTime = 0;
+bool autoEnabled = true;   // Auto-Pump master toggle (dari app, via automation/downlink)
 
 WiFiClient wifiClient;
 PubSubClient mqttClient(wifiClient);
@@ -330,6 +335,7 @@ void attemptMQTT() {
     mqttClient.subscribe(TOPIC_DOWNLINK, 1);
     mqttClient.subscribe(TOPIC_ACTUATOR_DOWNLINK, 1);
     mqttClient.subscribe(TOPIC_NIGHT_MODE, 1);
+    mqttClient.subscribe(TOPIC_AUTOMATION_DOWNLINK, 1);  // Auto-Pump state (retained)
   } else {
     Serial.print("failed (rc=");
     Serial.print(mqttClient.state());
@@ -390,6 +396,29 @@ void handleNightModeDownlink(const char* message) {
   }
 }
 
+void handleAutomationDownlink(const char* message) {
+  StaticJsonDocument<192> doc;
+  DeserializationError error = deserializeJson(doc, message);
+  if (error) return;
+  // Filter per-device: retained message di topic bersama bisa berisi device lain.
+  if (doc.containsKey("device_id")) {
+    const char* did = doc["device_id"];
+    if (strlen(did) > 0 && strcmp(did, DEVICE_ID) != 0) return;
+  }
+  if (!doc.containsKey("auto_enabled")) return;
+  bool enabled = doc["auto_enabled"] | true;
+  autoEnabled = enabled;
+  if (enabled) {
+    // Auto diaktifkan ulang → bersihkan semua flag manual override agar
+    // bang-bang langsung berjalan lagi TANPA perlu restart ESP32.
+    manualOverridePompa1 = false; manualOverridePompa2 = false;
+    manualOverridePompa3 = false; manualOverridePompa4 = false;
+    Serial.println("AUTOMATION ENABLED (dari app) - manual overrides cleared");
+  } else {
+    Serial.println("AUTOMATION DISABLED (dari app) - manual control only");
+  }
+}
+
 void handleActuatorCommand(const char* message) {
   StaticJsonDocument<128> doc;
   DeserializationError error = deserializeJson(doc, message);
@@ -423,6 +452,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
   message[length] = '\0';
   if (strcmp(topic, TOPIC_ACTUATOR_DOWNLINK) == 0) { handleActuatorCommand(message); return; }
   if (strcmp(topic, TOPIC_NIGHT_MODE) == 0) { handleNightModeDownlink(message); return; }
+  if (strcmp(topic, TOPIC_AUTOMATION_DOWNLINK) == 0) { handleAutomationDownlink(message); return; }
   handleConfigDownlink(message);
   handleCalibrationDownlink(message);
 }
@@ -447,7 +477,7 @@ void clearExpiredManualOverrides(unsigned long now) {
 }
 
 void runBangBangAutomation() {
-  if (nightModeActive) return;
+  if (nightModeActive || !autoEnabled) return;
   bool ultrasonikValid = (jarakCm != 999 && jarakCm > 0);
 
   // Pompa 1 - Water Level (bang-bang hysteresis)
@@ -564,6 +594,7 @@ void publishStatusHeartbeat(unsigned long now) {
   doc["ts"] = time(nullptr);
   doc["version"] = FW_VERSION;
   doc["night_mode"] = nightModeActive ? 1 : 0;
+  doc["auto_enabled"] = autoEnabled ? 1 : 0;
   doc["wifi_rssi"] = (WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : -100;
   char buffer[128];
   serializeJson(doc, buffer);

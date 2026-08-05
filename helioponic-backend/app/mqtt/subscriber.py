@@ -710,6 +710,7 @@ class MQTTSubscriber:
         ts = data.get("ts", 0)
         version = data.get("version", "unknown")
         night_mode = bool(data.get("night_mode", 0))
+        auto_enabled = bool(data.get("auto_enabled", 1))
         wifi_rssi = data.get("wifi_rssi", 0)
 
         # Update device is_online in database
@@ -735,6 +736,7 @@ class MQTTSubscriber:
                 "device_id": device_id,
                 "status": status,
                 "night_mode": night_mode,
+                "auto_enabled": auto_enabled,
                 "wifi_rssi": wifi_rssi,
                 "version": version,
                 "ts": ts,
@@ -838,6 +840,25 @@ class MQTTSubscriber:
             qos=1,
         )
         logger.info(f"Published sensor override inject: {json.dumps(payload)} (rc={info.rc})")
+
+    async def publish_automation_rules(self, payload: dict):
+        """Publish automation rules (auto_enabled + rule toggles) to ESP32 (QoS 1, retained).
+
+        Dedicated topic (helioponic/automation/downlink) so the firmware knows the
+        master Auto-Pump state. Retained=True lets an ESP32 that (re)connects later
+        immediately receive the current state. When auto_enabled=true is received,
+        the ESP32 clears any lingering manual-override flags and resumes bang-bang
+        automation right away — no firmware restart required.
+        """
+        if not self._client:
+            return
+        info = self._client.publish(
+            "helioponic/automation/downlink",
+            payload=json.dumps(payload),
+            qos=1,
+            retain=True,
+        )
+        logger.info(f"Published automation rules to helioponic/automation/downlink: {json.dumps(payload)} (rc={info.rc})")
 
     async def publish_sensor_override(self, payload: dict):
         """Publish pH/TDS override (from app Settings) to ESP32 via MQTT (QoS 1, retained).

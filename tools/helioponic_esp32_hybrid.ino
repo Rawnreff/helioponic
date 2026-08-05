@@ -73,7 +73,7 @@
 #define ALARM_COOLDOWN_MS 60000
 #define HTTP_TIMEOUT_MS   5000
 #define SERIAL_BAUD       115200
-#define MANUAL_OVERRIDE_TIMEOUT_MS 1800000
+#define MANUAL_OVERRIDE_TIMEOUT_MS 30000   // 30 detik (bukan 30 menit) — manual override hanya menahan auto sebentar, lalu auto lanjut
 
 // ═════════════════════════════════════════════════════════════════════════════
 // HYBRID TESTING CONFIG192
@@ -103,6 +103,11 @@
 // Dipisah dari TOPIC_INJECT supaya inject simulator (setiap detik) tidak pernah
 // menimpa nilai override yang di-set user di aplikasi.
 #define TOPIC_OVERRIDE          "helioponic/sensor/override"
+// ═══ AUTOMATION: topic status Auto-Pump dari app (halaman Automation) ═══
+// Retained dari backend. auto_enabled=true  → bang-bang jalan + semua manual
+// override dibersihkan (auto langsung pulih tanpa restart ESP32).
+//                        auto_enabled=false → bang-bang dijeda (manual only).
+#define TOPIC_AUTOMATION_DOWNLINK "helioponic/automation/downlink"
 
 // OLD: #define API_BASE_URL          "http://192.168.100.16:8000/api/v1"
 #define API_BASE_URL          "http://192.168.100.17:8000/api/v1"
@@ -191,6 +196,7 @@ bool            injectWarningShown = false;    // cegah spam log warning
 bool            sensorOverrideActive = false;  // true = pH/TDS dari app override
 float           overridePh           = 0.0f;   // nilai pH dari app
 float           overrideTds          = 0.0f;   // nilai TDS dari app
+bool            autoEnabled          = true;   // Auto-Pump master toggle dari app
 // ═════════════════════════════════════════════════════════════════════════════
 
 // =============================================================================
@@ -340,6 +346,10 @@ void attemptMQTT() {
     Serial.println(TOPIC_INJECT);
     Serial.print("Subscribed to override topic: ");
     Serial.println(TOPIC_OVERRIDE);
+    // ═══ AUTOMATION: subscribe ke topic status Auto-Pump dari app (retained) ═══
+    mqttClient.subscribe(TOPIC_AUTOMATION_DOWNLINK, 1);
+    Serial.print("Subscribed to automation topic: ");
+    Serial.println(TOPIC_AUTOMATION_DOWNLINK);
   } else {
     Serial.print("failed (rc=");
     Serial.print(mqttClient.state());
@@ -548,6 +558,47 @@ void handleSensorOverride(const char* message) {
   Serial.println("═══════════════════════════════════════════");
 }
 // ═════════════════════════════════════════════════════════════════════════════
+// AUTOMATION: handleAutomationDownlink — terima status Auto-Pump dari app
+//   auto_enabled=true  → bang-bang jalan + bersihkan semua manual override
+//   auto_enabled=false → bang-bang dijeda (manual control only)
+// ═════════════════════════════════════════════════════════════════════════════
+void handleAutomationDownlink(const char* message) {
+  StaticJsonDocument<192> doc;
+  DeserializationError error = deserializeJson(doc, message);
+  if (error) {
+    Serial.print("AUTO: JSON parse error: ");
+    Serial.println(error.c_str());
+    return;
+  }
+
+  // Filter per-device: retained message di topic bersama bisa berisi device lain.
+  if (doc.containsKey("device_id")) {
+    const char* did = doc["device_id"];
+    if (strlen(did) > 0 && strcmp(did, DEVICE_ID) != 0) {
+      Serial.print("AUTO: diabaikan (device_id lain: "); Serial.print(did); Serial.println(")");
+      return;
+    }
+  }
+
+  if (!doc.containsKey("auto_enabled")) return;
+  bool enabled = doc["auto_enabled"] | true;
+  autoEnabled = enabled;
+
+  if (enabled) {
+    // Auto diaktifkan ulang → bersihkan semua flag manual override agar
+    // bang-bang langsung berjalan lagi TANPA perlu restart ESP32.
+    manualOverridePompa1 = false; manualOverridePompa2 = false;
+    manualOverridePompa3 = false; manualOverridePompa4 = false;
+    Serial.println("═══════════════════════════════════════════");
+    Serial.println("AUTOMATION ENABLED (dari app) — manual overrides cleared");
+    Serial.println("═══════════════════════════════════════════");
+  } else {
+    Serial.println("═══════════════════════════════════════════");
+    Serial.println("AUTOMATION DISABLED (dari app) — manual control only");
+    Serial.println("═══════════════════════════════════════════");
+  }
+}
+// ═════════════════════════════════════════════════════════════════════════════
 
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
   char message[length + 1];
@@ -566,6 +617,8 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
   if (strcmp(topic, TOPIC_INJECT) == 0) { handleSensorInject(message); return; }
   // ═══ OVERRIDE: pH/TDS override dari app ═══
   if (strcmp(topic, TOPIC_OVERRIDE) == 0) { handleSensorOverride(message); return; }
+  // ═══ AUTOMATION: status Auto-Pump dari app ═══
+  if (strcmp(topic, TOPIC_AUTOMATION_DOWNLINK) == 0) { handleAutomationDownlink(message); return; }
   
   if (strcmp(topic, TOPIC_ACTUATOR_DOWNLINK) == 0) { handleActuatorCommand(message); return; }
   if (strcmp(topic, TOPIC_NIGHT_MODE) == 0) { handleNightModeDownlink(message); return; }
@@ -593,7 +646,7 @@ void clearExpiredManualOverrides(unsigned long now) {
 }
 
 void runBangBangAutomation() {
-  if (nightModeActive) return;
+  if (nightModeActive || !autoEnabled) return;
   bool ultrasonikValid = (jarakCm != 999 && jarakCm > 0);
 
   // Pompa 1 - Water Level (bang-bang hysteresis)
@@ -712,6 +765,7 @@ void publishStatusHeartbeat(unsigned long now) {
   doc["ts"] = time(nullptr);
   doc["version"] = FW_VERSION;
   doc["night_mode"] = nightModeActive ? 1 : 0;
+  doc["auto_enabled"] = autoEnabled ? 1 : 0;
   doc["wifi_rssi"] = (WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : -100;
   char buffer[128];
   serializeJson(doc, buffer);

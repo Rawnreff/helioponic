@@ -90,7 +90,7 @@ SENSOR_INTERVAL = 0.2       # 200ms sensor cycle
 PUBLISH_INTERVAL = 1.0      # 1000ms = 5 sensor cycles
 HEARTBEAT_INTERVAL = 30     # 30 seconds = 150 sensor cycles
 POLL_INTERVAL = 6           # 6 seconds = 30 sensor cycles
-OVERRIDE_TIMEOUT = 1800     # 30 minutes auto-clear
+OVERRIDE_TIMEOUT = 30       # 30 seconds auto-clear (matches firmware's 30s manual override)
 ALARM_COOLDOWN = 60         # 60 seconds alarm cooldown
 
 # Pump names for override tracking
@@ -492,7 +492,7 @@ class Simulator:
     # ── Helper Methods ─────────────────────────────────────────────────
 
     def _clear_expired_overrides(self):
-        """Clear manual overrides older than OVERRIDE_TIMEOUT (30 min).
+        """Clear manual overrides older than OVERRIDE_TIMEOUT (30 s).
 
         Uses per-pump timestamps so each override expires independently.
         """

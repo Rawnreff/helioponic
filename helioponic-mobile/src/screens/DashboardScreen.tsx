@@ -1149,8 +1149,8 @@ export default function DashboardScreen({ navigation }: any) {
                     color={Colors.solarAmber}
                   />
                   <Text style={styles.autoNoteText}>
-                    Auto-pump is active — manual overrides are temporary (30s
-                    cooldown)
+                    Auto-pump is active — a manual toggle pauses automation until
+                    you re-enable Auto from the Automation screen
                   </Text>
                 </View>
               )}

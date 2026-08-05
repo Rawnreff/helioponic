@@ -24,6 +24,7 @@ router = APIRouter(prefix="/devices", tags=["devices"])
 
 # Global references (set by main.py)
 mqtt_publish_downlink = None
+mqtt_automation_publish = None  # async callable → helioponic/automation/downlink (retained)
 reset_subscriber_state = None  # async callable to reset subscriber hysteresis state
 reset_notif_state = None  # async callable to reset REST notification state
 
@@ -240,6 +241,22 @@ async def update_automation_rules(
         update_data["ph_min"] = 5.5
         update_data["ph_max"] = 6.5
         await db.device_configs.insert_one(update_data)
+
+    # Publish automation state to the ESP32 via MQTT (dedicated retained topic) so
+    # the firmware can pause/resume bang-bang and clear stale manual-override flags
+    # immediately when the user re-enables Auto — no ESP32 restart needed.
+    # Only publish when the master toggle ACTUALLY changed: rule-only toggles
+    # (rule_ph/rule_tds/rule_water) must not reach the firmware, otherwise the
+    # ESP32 would clear its manual-override flags on every rule toggle.
+    prev_auto = existing.get("auto_enabled", True) if existing else True
+    if mqtt_automation_publish and payload.auto_enabled != prev_auto:
+        await mqtt_automation_publish({
+            "device_id": device_id,
+            "auto_enabled": payload.auto_enabled,
+            "rule_ph": payload.rule_ph,
+            "rule_tds": payload.rule_tds,
+            "rule_water": payload.rule_water,
+        })
 
     logger.info(
         f"Automation rules updated: device_id={device_id}, "
