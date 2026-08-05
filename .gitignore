@@ -39,6 +39,9 @@ __pycache__/
 *$py.class
 helioponic-backend/.venv/
 helioponic-backend/venv/
+lettura_ml5/venv_new/
+lettura_ml5/venv/
+.ipynb_checkpoints/
 *.egg-info/
 dist/
 build/

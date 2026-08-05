@@ -375,3 +375,14 @@ export const notificationsApi = {
       },
     ),
 };
+
+// ─── Camera API ──────────────────────────────────────
+export const cameraApi = {
+  getConfig: (deviceId?: string) =>
+    request<{device_id: string; device_ip: string; stream_url: string; snapshot_url: string; active: boolean}>('/camera/config', {params: {device_id: deviceId}}),
+  updateConfig: (data: {device_id: string; device_ip: string; stream_url: string; snapshot_url: string; active: boolean}) =>
+    request<{status: string; message: string}>('/camera/config', {method: 'PUT', body: data}),
+  latestAnalysis: (deviceId?: string) =>
+    request<{id: string; device_id: string; timestamp: string; result: string; confidence: number; emoji: string; description: string; recommendation: string; symptoms: string; is_healthy: boolean}>('/camera/analysis/latest', {params: {device_id: deviceId}}),
+};
+

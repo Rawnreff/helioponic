@@ -1,42 +1,21 @@
-import React, {
-  useEffect,
-  useState,
-  useCallback,
-  useMemo,
-  useRef,
-} from "react";
-import {
-  View,
-  Text,
-  ScrollView,
-  StyleSheet,
-  RefreshControl,
-  TouchableOpacity,
-  Animated,
-  Alert,
-  Image,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
-import { useAuth } from "../context/AuthContext";
-import { useSensorStore } from "../store/sensorStore";
-import { SensorStatusCard } from "../components/SensorStatusCard";
-import { WaterWaveWidget } from "../components/WaterWaveWidget";
-import { AnimatedProgressBar } from "../components/AnimatedProgressBar";
-import { SectionHeader } from "../components/SectionHeader";
-import {
-  waterApi,
-  actuatorApi,
-  notificationsApi,
-  automationApi,
-  sensorsApi,
-} from "../lib/apiClient";
-import { Colors, Shadows } from "../context/ThemeContext";
-import { useNotificationStore } from "../store/notificationStore";
-import { useNightModeStore } from "../store/nightModeStore";
-import { nightModeApi } from "../lib/apiClient";
-import { DASHBOARD_POLL_MS, API_URL, CAMERA_POLL_MS } from "../constants";
+import React, {useEffect, useState, useCallback, useMemo, useRef} from 'react';
+import {View, Text, ScrollView, StyleSheet, RefreshControl, TouchableOpacity, Animated, Alert, Image, Modal, TextInput, Switch} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {LinearGradient} from 'expo-linear-gradient';
+import {Ionicons} from '@expo/vector-icons';
+import {useAuth} from '../context/AuthContext';
+import {useSensorStore} from '../store/sensorStore';
+import {SensorStatusCard} from '../components/SensorStatusCard';
+import {WaterWaveWidget} from '../components/WaterWaveWidget';
+import {AnimatedProgressBar} from '../components/AnimatedProgressBar';
+import {SectionHeader} from '../components/SectionHeader';
+import {waterApi, actuatorApi, notificationsApi, automationApi, sensorsApi, cameraApi} from '../lib/apiClient';
+import {Colors, Shadows} from '../context/ThemeContext';
+import {useNotificationStore} from '../store/notificationStore';
+import {useNightModeStore} from '../store/nightModeStore';
+import {nightModeApi} from '../lib/apiClient';
+import {DASHBOARD_POLL_MS, API_URL, CAMERA_POLL_MS} from '../constants';
+import { WebView } from 'react-native-webview';
 
 function formatRelativeTime(ts: number): string {
   const now = Date.now() / 1000;
@@ -406,21 +385,101 @@ export default function DashboardScreen({ navigation }: any) {
   const nightModeActive = useNightModeStore((s) => s.active);
   const setNightStatus = useNightModeStore((s) => s.setStatus);
 
-  useEffect(() => {
-    Animated.timing(fadeAnim, {
-      toValue: 1,
-      duration: 800,
-      useNativeDriver: true,
-    }).start();
-  }, []);
+  // Camera & AI Vision states
+  const [cameraConfig, setCameraConfig] = useState<{device_ip: string; stream_url: string; snapshot_url: string; active: boolean} | null>(null);
+  const [latestAnalysis, setLatestAnalysis] = useState<any>(null);
+  const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
+  const [ipInput, setIpInput] = useState('');
+  const [streamUrlInput, setStreamUrlInput] = useState('');
+  const [snapshotUrlInput, setSnapshotUrlInput] = useState('');
+  const [isAnalysisActive, setIsAnalysisActive] = useState(false);
+  const [isSavingConfig, setIsSavingConfig] = useState(false);
+  const [isAnalysisExpanded, setIsAnalysisExpanded] = useState(true);
 
-  // Camera poll timer (AI Vision Feed)
+  // Fetch camera config on load
+  const loadCameraConfig = useCallback(async () => {
+    try {
+      const config = await cameraApi.getConfig(activeDeviceId);
+      setCameraConfig(config);
+      setIpInput(config.device_ip || '');
+      setStreamUrlInput(config.stream_url || '');
+      setSnapshotUrlInput(config.snapshot_url || '');
+      setIsAnalysisActive(config.active);
+    } catch (e) {
+      console.warn('Failed to load camera configuration:', e);
+    }
+  }, [activeDeviceId]);
+
+  useEffect(() => {
+    loadCameraConfig();
+  }, [loadCameraConfig]);
+
+  // Periodically tick the camera (every 1 second) for snapshot stream preview
   useEffect(() => {
     const timer = setInterval(() => {
       setCameraTick((t) => t + 1);
       setCameraError(false);
-    }, CAMERA_POLL_MS);
+    }, 1000); // 1-second refresh for smooth camera snapshot streaming
     return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    let intervalId: any;
+    
+    const fetchAnalysis = async () => {
+      try {
+        const result = await cameraApi.latestAnalysis(activeDeviceId);
+        setLatestAnalysis(result);
+      } catch (e) {
+        // Suppress analysis 404 error
+      }
+    };
+
+    fetchAnalysis();
+    intervalId = setInterval(fetchAnalysis, 1500);
+
+    return () => clearInterval(intervalId);
+  }, [activeDeviceId]);
+
+  const handleIpChange = (text: string) => {
+    setIpInput(text);
+    const trimmed = text.trim();
+    if (trimmed && !trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      setStreamUrlInput(`http://${trimmed}:8080/video`);
+      setSnapshotUrlInput(`http://${trimmed}:8080/shot.jpg`);
+    } else if (trimmed) {
+      setStreamUrlInput(`${trimmed}/video`);
+      setSnapshotUrlInput(`${trimmed}/shot.jpg`);
+    }
+  };
+
+  const saveCameraConfig = async () => {
+    setIsSavingConfig(true);
+    try {
+      await cameraApi.updateConfig({
+        device_id: activeDeviceId,
+        device_ip: ipInput.trim(),
+        stream_url: streamUrlInput.trim(),
+        snapshot_url: snapshotUrlInput.trim(),
+        active: isAnalysisActive,
+      });
+      setCameraConfig({
+        device_ip: ipInput.trim(),
+        stream_url: streamUrlInput.trim(),
+        snapshot_url: snapshotUrlInput.trim(),
+        active: isAnalysisActive,
+      });
+      setIsConfigModalOpen(false);
+      Alert.alert('Sukses', 'Konfigurasi kamera berhasil disimpan.');
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Gagal menyimpan konfigurasi kamera.');
+    } finally {
+      setIsSavingConfig(false);
+    }
+  };
+
+  useEffect(() => {
+    Animated.timing(fadeAnim, {toValue: 1, duration: 800, useNativeDriver: true}).start();
   }, []);
 
   // Fetch latest sensor reading via REST (fallback if WebSocket delayed/disconnected)
@@ -1101,56 +1160,182 @@ export default function DashboardScreen({ navigation }: any) {
 
         {/* ── AI Vision Feed ── */}
         <View style={styles.cameraSectionCard}>
-          <SectionHeader
-            icon="camera"
-            colors={[Colors.primaryGreen, Colors.deepGreen] as const}
-            title="AI Vision Feed"
-            badge={cameraError ? "Offline" : "Streaming"}
-            dotColor={cameraError ? Colors.statusRed : Colors.statusGreen}
-            textColor={cameraError ? Colors.statusRed : Colors.deepGreen}
-            bgColor={cameraError ? "#FFEBEE" : Colors.tempLight}
-          />
+          <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12}}>
+            <View style={{flex: 1}}>
+              <SectionHeader
+                icon="camera"
+                colors={[Colors.primaryGreen, Colors.deepGreen] as const}
+                title="AI Vision Feed"
+                badge={cameraConfig?.active ? (cameraError ? 'Offline' : 'Active') : 'Disabled'}
+                dotColor={cameraConfig?.active ? (cameraError ? Colors.statusRed : Colors.statusGreen) : Colors.textHint}
+                textColor={cameraConfig?.active ? (cameraError ? Colors.statusRed : Colors.deepGreen) : Colors.textHint}
+                bgColor={cameraConfig?.active ? (cameraError ? '#FFEBEE' : Colors.tempLight) : '#F5F5F5'}
+              />
+            </View>
+            <TouchableOpacity onPress={() => setIsConfigModalOpen(true)} style={{padding: 8, borderRadius: 20, backgroundColor: '#F5F5F5', marginLeft: 8}}>
+              <Ionicons name="settings-outline" size={20} color={Colors.textPrimary} />
+            </TouchableOpacity>
+          </View>
+          
           <View style={styles.cameraFrame}>
-            <Image
-              source={{ uri: `${API_URL}/camera/live?t=${cameraTick}` }}
-              style={styles.cameraImage}
-              onError={() => setCameraError(true)}
-            />
-            {cameraError && (
+            {cameraConfig?.stream_url && !cameraError ? (
+              <WebView
+                source={{
+                  html: `
+                    <!DOCTYPE html>
+                    <html>
+                      <head>
+                        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+                        <style>
+                          body {
+                            margin: 0;
+                            padding: 0;
+                            background-color: #000000;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            width: 100vw;
+                            height: 100vh;
+                            overflow: hidden;
+                          }
+                          img {
+                            width: 100%;
+                            height: 100%;
+                            object-fit: cover;
+                            transform: translate3d(0, 0, 0);
+                            will-change: transform;
+                            image-rendering: -webkit-optimize-contrast;
+                          }
+                        </style>
+                      </head>
+                      <body>
+                        <img src="${cameraConfig.stream_url}" />
+                      </body>
+                    </html>
+                  `
+                }}
+                style={styles.cameraImage}
+                scrollEnabled={false}
+                bounces={false}
+                showsHorizontalScrollIndicator={false}
+                showsVerticalScrollIndicator={false}
+                onError={() => setCameraError(true)}
+              />
+            ) : (
               <View style={styles.cameraFallback}>
-                <Ionicons
-                  name="videocam-off"
-                  size={40}
-                  color={Colors.textHint}
-                />
-                <Text
-                  style={{
-                    fontSize: 15,
-                    fontWeight: "700",
-                    color: Colors.textPrimary,
-                  }}
-                >
-                  Camera Offline
+                <Ionicons name="videocam-off" size={40} color={Colors.textHint} />
+                <Text style={{fontSize: 15, fontWeight: '700', color: Colors.textPrimary}}>
+                  {!cameraConfig?.stream_url ? 'Kamera Belum Dikonfigurasi' : 'Kamera Offline'}
                 </Text>
-                <Text style={{ fontSize: 11, color: Colors.textSecondary }}>
-                  Unable to connect to AI camera feed
+                <Text style={{fontSize: 11, color: Colors.textSecondary, textAlign: 'center', paddingHorizontal: 20}}>
+                  {!cameraConfig?.stream_url ? 'Ketuk ikon gerigi di kanan atas untuk mengatur URL streaming HP kedua Anda.' : 'Gagal menyambung ke live streaming kamera AI.'}
                 </Text>
               </View>
             )}
           </View>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 4,
-              marginTop: 8,
-            }}
-          >
-            <Ionicons name="refresh" size={10} color={Colors.textHint} />
-            <Text style={{ fontSize: 10, color: Colors.textHint, flex: 1 }}>
-              Refreshing every {(CAMERA_POLL_MS / 1000).toFixed(0)}s
-            </Text>
-          </View>
+
+          {/* AI Analysis Result Section - Indonesian Details */}
+          {latestAnalysis && (
+            <View style={styles.analysisContainer}>
+              <View style={styles.analysisHeaderRow}>
+                <Ionicons name="scan-circle-outline" size={20} color={latestAnalysis.result === 'not_detected' ? Colors.statusOrange : (latestAnalysis.is_healthy ? Colors.statusGreen : Colors.statusRed)} />
+                <Text style={styles.analysisTimeText}>
+                  {(() => {
+                    try {
+                      const date = new Date(latestAnalysis.timestamp);
+                      const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+                      const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+                      
+                      const dayName = days[date.getDay()];
+                      const dateNum = date.getDate();
+                      const monthName = months[date.getMonth()];
+                      const year = date.getFullYear();
+                      const hours = String(date.getHours()).padStart(2, '0');
+                      const minutes = String(date.getMinutes()).padStart(2, '0');
+                      
+                      return `${dayName}, ${dateNum} ${monthName} ${year} • ${hours}:${minutes} WIB`;
+                    } catch(e) {
+                      return latestAnalysis.timestamp;
+                    }
+                  })()}
+                </Text>
+              </View>
+
+              <View style={[
+                styles.statusCard, 
+                { 
+                  borderColor: latestAnalysis.result === 'not_detected' ? '#FFE0B2' : (latestAnalysis.is_healthy ? '#E8F5E9' : '#FFEBEE'), 
+                  backgroundColor: latestAnalysis.result === 'not_detected' ? '#FFF3E0' : (latestAnalysis.is_healthy ? '#F1F8E9' : '#FFEBEE') 
+                }
+              ]}>
+                <View style={{flexDirection: 'row', alignItems: 'center', gap: 10}}>
+                  <Text style={{fontSize: 32}}>{latestAnalysis.emoji || '🌿'}</Text>
+                  <View style={{flex: 1}}>
+                    <Text style={styles.statusLabel}>Hasil Analisis AI</Text>
+                    <Text style={[
+                      styles.statusValue, 
+                      { 
+                        color: latestAnalysis.result === 'not_detected' ? Colors.statusOrange : (latestAnalysis.is_healthy ? Colors.statusGreen : Colors.statusRed) 
+                      }
+                    ]}>
+                      {latestAnalysis.result === 'not_detected' ? 'Tanaman Tidak Terdeteksi' : (latestAnalysis.is_healthy ? 'SEHAT (Aman)' : latestAnalysis.description || 'Sakit')}
+                    </Text>
+                  </View>
+                  <TouchableOpacity onPress={() => setIsAnalysisExpanded(!isAnalysisExpanded)} style={{padding: 6}}>
+                    <Ionicons name={isAnalysisExpanded ? "chevron-up" : "chevron-down"} size={20} color={Colors.textSecondary} />
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {isAnalysisExpanded && (
+                <View style={styles.analysisDetailsContainer}>
+                  {latestAnalysis.result === 'not_detected' ? (
+                    <View style={{gap: 12}}>
+                      <View style={styles.detailBlock}>
+                        <View style={styles.detailBlockHeader}>
+                          <Ionicons name="information-circle-outline" size={16} color="#E65100" />
+                          <Text style={[styles.detailBlockTitle, { color: '#E65100' }]}>Keterangan</Text>
+                        </View>
+                        <Text style={styles.detailBlockContent}>{latestAnalysis.symptoms}</Text>
+                      </View>
+                      <View style={styles.detailBlock}>
+                        <View style={styles.detailBlockHeader}>
+                          <Ionicons name="bulb-outline" size={16} color={Colors.primaryGreen} />
+                          <Text style={[styles.detailBlockTitle, { color: Colors.primaryGreen }]}>Saran Tindakan</Text>
+                        </View>
+                        <Text style={styles.detailBlockContent}>{latestAnalysis.recommendation}</Text>
+                      </View>
+                    </View>
+                  ) : latestAnalysis.is_healthy ? (
+                    <View style={styles.healthyAdviceCard}>
+                      <Ionicons name="shield-checkmark" size={20} color={Colors.statusGreen} />
+                      <Text style={styles.healthyAdviceText}>
+                        Tanaman dalam kondisi prima. {latestAnalysis.recommendation || 'Lanjutkan pemantauan rutin.'}
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={{gap: 12}}>
+                      <View style={styles.detailBlock}>
+                        <View style={styles.detailBlockHeader}>
+                          <Ionicons name="alert-circle-outline" size={16} color="#E65100" />
+                          <Text style={styles.detailBlockTitle}>Gejala Penyakit</Text>
+                        </View>
+                        <Text style={styles.detailBlockContent}>{latestAnalysis.symptoms || 'Detail gejala tidak tersedia.'}</Text>
+                      </View>
+
+                      <View style={styles.detailBlock}>
+                        <View style={styles.detailBlockHeader}>
+                          <Ionicons name="build-outline" size={16} color={Colors.primaryGreen} />
+                          <Text style={[styles.detailBlockTitle, { color: Colors.primaryGreen }]}>Cara Penanganan</Text>
+                        </View>
+                        <Text style={styles.detailBlockContent}>{latestAnalysis.recommendation || 'Detail penanganan tidak tersedia.'}</Text>
+                      </View>
+                    </View>
+                  )}
+                </View>
+              )}
+            </View>
+          )}
         </View>
 
         {/* ═══════════════ RECENT ACTIVITY — REDESIGNED ═══════════════ */}
@@ -1566,6 +1751,78 @@ export default function DashboardScreen({ navigation }: any) {
         </View>
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      {/* Camera Configuration Modal */}
+      <Modal
+        visible={isConfigModalOpen}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setIsConfigModalOpen(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Konfigurasi Kamera AI</Text>
+              <TouchableOpacity onPress={() => setIsConfigModalOpen(false)}>
+                <Ionicons name="close" size={24} color={Colors.textPrimary} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView contentContainerStyle={styles.modalForm}>
+              <Text style={styles.inputLabel}>IP Address HP Kedua</Text>
+              <TextInput
+                style={styles.textInput}
+                value={ipInput}
+                onChangeText={handleIpChange}
+                placeholder="Contoh: 192.168.1.15"
+                placeholderTextColor={Colors.textHint}
+              />
+              <Text style={styles.helperText}>Masukkan IP dari aplikasi IP Camera di HP kedua Anda. Ini akan secara otomatis membuat URL di bawah.</Text>
+
+              <Text style={styles.inputLabel}>Streaming URL</Text>
+              <TextInput
+                style={styles.textInput}
+                value={streamUrlInput}
+                onChangeText={setStreamUrlInput}
+                placeholder="Contoh: http://192.168.1.15:8080/video"
+                placeholderTextColor={Colors.textHint}
+              />
+
+              <Text style={styles.inputLabel}>Snapshot URL</Text>
+              <TextInput
+                style={styles.textInput}
+                value={snapshotUrlInput}
+                onChangeText={setSnapshotUrlInput}
+                placeholder="Contoh: http://192.168.1.15:8080/shot.jpg"
+                placeholderTextColor={Colors.textHint}
+              />
+
+              <View style={styles.switchRow}>
+                <View style={{flex: 1}}>
+                  <Text style={styles.switchLabel}>Aktifkan Analisis AI</Text>
+                  <Text style={styles.switchHelper}>Menyimpan capture ke database untuk diproses model AI.</Text>
+                </View>
+                <Switch
+                  value={isAnalysisActive}
+                  onValueChange={setIsAnalysisActive}
+                  trackColor={{ false: '#D1D1D6', true: Colors.primaryGreen }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+            </ScrollView>
+
+            <TouchableOpacity
+              style={[styles.saveButton, isSavingConfig && { opacity: 0.6 }]}
+              onPress={saveCameraConfig}
+              disabled={isSavingConfig}
+            >
+              <Text style={styles.saveButtonText}>
+                {isSavingConfig ? 'Menyimpan...' : 'Simpan Konfigurasi'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -2170,6 +2427,35 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: Colors.background,
   },
+
+  /* ─── AI Camera Config & Analysis Styles ─── */
+  modalOverlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end'},
+  modalContent: {backgroundColor: '#FFFFFF', borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, maxHeight: '85%', paddingBottom: 40},
+  modalHeader: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20},
+  modalTitle: {fontSize: 20, fontWeight: '800', color: '#2E3A59', letterSpacing: -0.5},
+  modalForm: {gap: 16},
+  inputLabel: {fontSize: 14, fontWeight: '700', color: '#2E3A59', marginBottom: -10},
+  textInput: {backgroundColor: '#F8F9FA', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, fontSize: 15, color: '#2E3A59', borderWidth: 1, borderColor: '#E8ECF1'},
+  helperText: {fontSize: 11, color: Colors.textSecondary, marginTop: -12, lineHeight: 15},
+  switchRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#F1F3F5', marginTop: 8},
+  switchLabel: {fontSize: 15, fontWeight: '700', color: '#2E3A59'},
+  switchHelper: {fontSize: 11, color: Colors.textSecondary, marginTop: 2},
+  saveButton: {backgroundColor: Colors.primaryGreen, borderRadius: 16, paddingVertical: 16, alignItems: 'center', justifyContent: 'center', marginTop: 24, shadowColor: Colors.primaryGreen, shadowOffset: {width: 0, height: 6}, shadowOpacity: 0.2, shadowRadius: 10, elevation: 4},
+  saveButtonText: {color: '#FFFFFF', fontSize: 16, fontWeight: '700'},
+
+  analysisContainer: {marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#F1F3F5'},
+  analysisHeaderRow: {flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12},
+  analysisTimeText: {fontSize: 12, fontWeight: '600', color: Colors.textSecondary},
+  statusCard: {borderRadius: 16, borderWidth: 1, padding: 14, marginBottom: 12},
+  statusLabel: {fontSize: 11, fontWeight: '700', color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5},
+  statusValue: {fontSize: 18, fontWeight: '800', marginTop: 2},
+  analysisDetailsContainer: {backgroundColor: '#F8F9FA', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#E8ECF1'},
+  healthyAdviceCard: {flexDirection: 'row', gap: 10, alignItems: 'center'},
+  healthyAdviceText: {fontSize: 13, color: '#2E3A59', fontWeight: '600', flex: 1, lineHeight: 18},
+  detailBlock: {gap: 4},
+  detailBlockHeader: {flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2},
+  detailBlockTitle: {fontSize: 13, fontWeight: '700', color: '#E65100'},
+  detailBlockContent: {fontSize: 12, color: '#2E3A59', lineHeight: 18, fontWeight: '500'},
 
   /* Mini progress bars */
   timelineMiniBar: {

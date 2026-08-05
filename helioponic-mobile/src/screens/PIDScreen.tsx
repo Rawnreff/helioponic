@@ -5,7 +5,7 @@ import {LinearGradient} from 'expo-linear-gradient';
 import {Ionicons} from '@expo/vector-icons';
 import {useSensorStore} from '../store/sensorStore';
 import {useAuth} from '../context/AuthContext';
-import {actuatorApi, automationApi} from '../lib/apiClient';
+import {actuatorApi, automationApi, cameraApi} from '../lib/apiClient';
 import {Colors, Shadows} from '../context/ThemeContext';
 
 import {SectionHeader} from '../components/SectionHeader';
@@ -161,7 +161,38 @@ export default function PIDScreen() {
   const overridePumps = useSensorStore((s) => s.overridePumps);
   const setOverridePump = useSensorStore((s) => s.setOverridePump);
   const {activeDeviceId} = useAuth();
-  const [showPid, setShowPid] = useState(false);
+  const [plantStatus, setPlantStatus] = useState<string>('SEHAT');
+
+  useEffect(() => {
+    let active = true;
+    const fetchCamera = async () => {
+      try {
+        const res = await cameraApi.latestAnalysis(activeDeviceId);
+        if (res && active) {
+          if (res.result === 'not_detected') {
+            setPlantStatus('NO PLANT');
+          } else if (res.is_healthy) {
+            setPlantStatus('SEHAT');
+          } else {
+            const cls = (res.result || '').toUpperCase();
+            if (cls.includes('BERCAK') || cls.includes('BACTERIAL')) setPlantStatus('BERCAK DAUN');
+            else if (cls.includes('EMBUN') || cls.includes('POWDERY')) setPlantStatus('EMBUN TEPUNG');
+            else if (cls.includes('BUSUK') || cls.includes('SOFT')) setPlantStatus('BUSUK LUNAK');
+            else if (cls.includes('TIPBURN')) setPlantStatus('TIPBURN');
+            else setPlantStatus(res.result?.toUpperCase() || 'SAKIT');
+          }
+        }
+      } catch (e) {
+        // quiet
+      }
+    };
+    fetchCamera();
+    const timer = setInterval(fetchCamera, 2000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [activeDeviceId]);
   const doToggle = useCallback(async (pump: string, s: 0 | 1) => {
     setOverridePump(pump, s);
     try {
@@ -287,36 +318,9 @@ export default function PIDScreen() {
           </View>
         </View>
 
-        {/* ═══════════════ P&ID DIAGRAM — COLLAPSIBLE ═══════════════ */}
+        {/* ═══════════════ P&ID DIAGRAM (ALWAYS VISIBLE) ═══════════════ */}
         <View style={styles.pidSection}>
-          {/* Toggle header */}
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={() => setShowPid((prev) => !prev)}
-            style={styles.pidToggle}
-          >
-            <View style={styles.pidToggleLeft}>
-              <View style={[styles.pidToggleIcon, {backgroundColor: '#00d2ff' + '20'}]}>
-                <Ionicons name="git-branch" size={16} color="#00d2ff" />
-              </View>
-              <View>
-                <Text style={styles.pidToggleTitle}>P&amp;ID Diagram</Text>
-                <Text style={styles.pidToggleSub}>
-                  {showPid ? 'Tap to collapse' : 'Tap to view piping & instrumentation'}
-                </Text>
-              </View>
-            </View>
-            <View style={[styles.pidToggleArrow, {transform: [{rotate: showPid ? '180deg' : '0deg'}]}]}>
-              <Ionicons name="chevron-down" size={18} color="#00d2ff" />
-            </View>
-          </TouchableOpacity>
-
-          {/* Collapsible PID content */}
-          {showPid && (
-            <View style={styles.pidCollapsible}>
-              <PIDDiagram />
-            </View>
-          )}
+          <PIDDiagram plantStatus={plantStatus} />
         </View>
 
         {/* ── Sensor Dashboard ── */}
