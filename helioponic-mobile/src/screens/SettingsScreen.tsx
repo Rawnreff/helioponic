@@ -215,8 +215,8 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: 20, paddingBottom: 32 },
+  screen: { flex: 1, backgroundColor: Colors.background, marginBottom: 50 },
+  content: { padding: 20, paddingBottom: 32, },
   card: {
     backgroundColor: "#FFF",
     borderRadius: 24,
