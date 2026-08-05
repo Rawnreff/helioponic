@@ -26,8 +26,8 @@ function loadEnv(filePath) {
 const env = loadEnv(path.join(__dirname, ".env"));
 
 // Default host fallback — update if your LAN IP changes
-const DEFAULT_HOST = "192.168.100.17";
-// const DEFAULT_HOST = "192.168.10.253";
+const DEFAULT_HOST = "10.38.35.38";
+// const DEFAULT_HOST = "192.168.100.17";
 
 // Extend the static app.json with runtime-resolved extra fields
 const base = require("./app.json");

@@ -1774,7 +1774,7 @@ export default function DashboardScreen({ navigation }: any) {
                 style={styles.textInput}
                 value={ipInput}
                 onChangeText={handleIpChange}
-                placeholder="Contoh: 192.168.1.15"
+                placeholder="Contoh: 10.38.35.38"
                 placeholderTextColor={Colors.textHint}
               />
               <Text style={styles.helperText}>Masukkan IP dari aplikasi IP Camera di HP kedua Anda. Ini akan secara otomatis membuat URL di bawah.</Text>
@@ -1784,7 +1784,7 @@ export default function DashboardScreen({ navigation }: any) {
                 style={styles.textInput}
                 value={streamUrlInput}
                 onChangeText={setStreamUrlInput}
-                placeholder="Contoh: http://192.168.1.15:8080/video"
+                placeholder="Contoh: http://10.38.35.38:8080/video"
                 placeholderTextColor={Colors.textHint}
               />
 
@@ -1793,7 +1793,7 @@ export default function DashboardScreen({ navigation }: any) {
                 style={styles.textInput}
                 value={snapshotUrlInput}
                 onChangeText={setSnapshotUrlInput}
-                placeholder="Contoh: http://192.168.1.15:8080/shot.jpg"
+                placeholder="Contoh: http://10.38.35.38:8080/shot.jpg"
                 placeholderTextColor={Colors.textHint}
               />
 

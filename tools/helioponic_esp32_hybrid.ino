@@ -86,8 +86,8 @@
 #define DEVICE_ID         "HELIO_SIM_001"
 #define FW_VERSION        "3.3.0-hybrid"
 
-// OLD: #define MQTT_BROKER       "192.168.100.16"
-#define MQTT_BROKER       "192.168.100.17"
+// OLD: #define MQTT_BROKER       "192.168.100.17"
+#define MQTT_BROKER       "10.38.35.38"
 #define MQTT_PORT         1883
 #define MQTT_CLIENT_ID    "helioponic_esp32_hybrid"
 
@@ -109,8 +109,8 @@
 //                        auto_enabled=false → bang-bang dijeda (manual only).
 #define TOPIC_AUTOMATION_DOWNLINK "helioponic/automation/downlink"
 
-// OLD: #define API_BASE_URL          "http://192.168.100.16:8000/api/v1"
-#define API_BASE_URL          "http://192.168.100.17:8000/api/v1"
+// OLD: #define API_BASE_URL          "http://192.168.100.17:8000/api/v1"
+#define API_BASE_URL          "http://10.38.35.38:8000/api/v1"
 #define CONFIG_ENDPOINT       "/devices/config?device_id="
 
 // =============================================================================

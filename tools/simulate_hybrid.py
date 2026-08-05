@@ -33,8 +33,8 @@ Key differences from simulate.py:
 Usage:
   python tools/simulate_hybrid.py                                    # Start simulation
   python tools/simulate_hybrid.py --device HELIO_CUSTOM              # Custom device ID
-  python tools/simulate_hybrid.py --api http://192.168.100.17:8000/api/v1  # Custom API
-#   python tools/simulate_hybrid.py --api http://192.168.10.253:8000/api/v1  # Custom API
+  python tools/simulate_hybrid.py --api http://10.38.35.38:8000/api/v1  # Custom API
+#   python tools/simulate_hybrid.py --api http://192.168.100.17:8000/api/v1  # Custom API
   python tools/simulate_hybrid.py --register                         # Register test user first
   python tools/simulate_hybrid.py --scenario water-low               # Start with low water
   python tools/simulate_hybrid.py --scenario cycle                   # Cycle through states
