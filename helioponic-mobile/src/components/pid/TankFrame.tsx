@@ -9,6 +9,10 @@ interface TankFrameProps {
     strokeColor?: string;
     fillColor?: string;
     borderWidth?: number;
+    strokeWidth?: number;
+    rx?: number;
+    borderRadius?: number;
+    rounded?: boolean;
 }
 
 /**
@@ -24,12 +28,19 @@ export function TankFrame({
     strokeColor = "#888888",
     fillColor = "#ffffff",
     borderWidth,
+    strokeWidth,
+    rx,
+    borderRadius,
+    rounded = true,
 }: TankFrameProps) {
-    // Border width otomatis scale dari width
-    const bw = borderWidth || Math.max(4, Math.min(12, w * 0.08));
+    // Border / stroke width (bisa ditentukan lewat prop strokeWidth atau borderWidth)
+    const bw = strokeWidth ?? borderWidth ?? Math.max(4, Math.min(12, w * 0.08));
 
-    // Border radius untuk sudut rounded
-    const br = Math.max(6, Math.min(20, w * 0.12));
+    // Border radius untuk sudut rounded (set 0 atau rx={0} atau rounded={false} untuk sudut kotak)
+    let br = Math.max(6, Math.min(20, w * 0.12));
+    if (rx !== undefined) br = rx;
+    else if (borderRadius !== undefined) br = borderRadius;
+    else if (!rounded) br = 0;
 
     // Inner rect (isi tank) dengan sedikit padding
     const innerX = x + bw;

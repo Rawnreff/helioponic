@@ -5,7 +5,7 @@ import {LinearGradient} from 'expo-linear-gradient';
 import {Ionicons} from '@expo/vector-icons';
 import {useSensorStore} from '../store/sensorStore';
 import {useAuth} from '../context/AuthContext';
-import {actuatorApi, automationApi} from '../lib/apiClient';
+import {actuatorApi, automationApi, cameraApi} from '../lib/apiClient';
 import {Colors, Shadows} from '../context/ThemeContext';
 
 import {SectionHeader} from '../components/SectionHeader';
@@ -161,6 +161,38 @@ export default function PIDScreen() {
   const overridePumps = useSensorStore((s) => s.overridePumps);
   const setOverridePump = useSensorStore((s) => s.setOverridePump);
   const {activeDeviceId} = useAuth();
+  const [plantStatus, setPlantStatus] = useState<string>('SEHAT');
+
+  useEffect(() => {
+    let active = true;
+    const fetchCamera = async () => {
+      try {
+        const res = await cameraApi.latestAnalysis(activeDeviceId);
+        if (res && active) {
+          if (res.result === 'not_detected') {
+            setPlantStatus('NO PLANT');
+          } else if (res.is_healthy) {
+            setPlantStatus('SEHAT');
+          } else {
+            const cls = (res.result || '').toUpperCase();
+            if (cls.includes('BERCAK') || cls.includes('BACTERIAL')) setPlantStatus('BERCAK DAUN');
+            else if (cls.includes('EMBUN') || cls.includes('POWDERY')) setPlantStatus('EMBUN TEPUNG');
+            else if (cls.includes('BUSUK') || cls.includes('SOFT')) setPlantStatus('BUSUK LUNAK');
+            else if (cls.includes('TIPBURN')) setPlantStatus('TIPBURN');
+            else setPlantStatus(res.result?.toUpperCase() || 'SAKIT');
+          }
+        }
+      } catch (e) {
+        // quiet
+      }
+    };
+    fetchCamera();
+    const timer = setInterval(fetchCamera, 2000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [activeDeviceId]);
   const doToggle = useCallback(async (pump: string, s: 0 | 1) => {
     setOverridePump(pump, s);
     try {
@@ -288,7 +320,7 @@ export default function PIDScreen() {
 
         {/* ═══════════════ P&ID DIAGRAM (ALWAYS VISIBLE) ═══════════════ */}
         <View style={styles.pidSection}>
-          <PIDDiagram />
+          <PIDDiagram plantStatus={plantStatus} />
         </View>
 
         {/* ── Sensor Dashboard ── */}

@@ -11,7 +11,13 @@ interface LevelIndicatorProps {
     minThreshold?: number;
     warningThreshold?: number;
     showThresholdLine?: boolean;
-    type?: 'cold' | 'warm';
+    type?: 'cold' | 'warm' | 'green-yellow' | 'dark-red';
+    hasStroke?: boolean;
+    strokeWidth?: number;
+    borderWidth?: number;
+    rx?: number;
+    borderRadius?: number;
+    rounded?: boolean;
 }
 
 export function LevelIndicator({
@@ -22,8 +28,14 @@ export function LevelIndicator({
     h = 120,
     minThreshold = 70,
     warningThreshold = 75,
-    showThresholdLine = true,
+    showThresholdLine = false,
     type = 'cold',
+    hasStroke = true,
+    strokeWidth,
+    borderWidth,
+    rx,
+    borderRadius,
+    rounded = true,
 }: LevelIndicatorProps) {
     const [displayValue, setDisplayValue] = useState(value);
 
@@ -37,6 +49,8 @@ export function LevelIndicator({
 
     // ── Warna ────────────────────────────────────────────────────────────────────
     const getColor = () => {
+        if (type === 'green-yellow') return "#689f38";
+        if (type === 'dark-red') return "#7f0000";
         if (clampedValue < minThreshold) {
             // Alarm
             return type === 'cold' ? "#0044cc" : "#cc0000";
@@ -50,6 +64,8 @@ export function LevelIndicator({
     };
 
     const getGradientId = () => {
+        if (type === 'green-yellow') return 'grad-green-yellow';
+        if (type === 'dark-red') return 'grad-dark-red';
         const prefix = type === 'cold' ? 'cold' : 'warm';
         if (clampedValue < minThreshold) return `grad-${prefix}-alarm`;
         if (clampedValue < warningThreshold) return `grad-${prefix}-warning`;
@@ -57,6 +73,8 @@ export function LevelIndicator({
     };
 
     const getHighlightColor = () => {
+        if (type === 'green-yellow') return "#d4e157";
+        if (type === 'dark-red') return "#ef5350";
         if (clampedValue < minThreshold) {
             return type === 'cold' ? "#4488ff" : "#ff4444";
         }
@@ -70,11 +88,23 @@ export function LevelIndicator({
     const gradIdUnique = `${getGradientId()}-${Math.random().toString(36).substr(2, 9)}`;
     const clipId = `clip-level-${Math.random().toString(36).substr(2, 9)}`;
 
-    const borderRadius = Math.max(1, w * 0.08);
-    const borderWidth = Math.max(1, w * 0.03);
+    // Corner radius & stroke width (bebas diatur lewat rx/rounded & hasStroke/strokeWidth)
+    let finalRx = Math.max(0, w * 0.08);
+    if (rx !== undefined) finalRx = rx;
+    else if (borderRadius !== undefined) finalRx = borderRadius;
+    else if (!rounded) finalRx = 0;
+
+    const finalBorderWidth = strokeWidth ?? borderWidth ?? Math.max(1, w * 0.03);
+    const shouldDrawStroke = hasStroke && finalBorderWidth > 0;
 
     // ── Gradient Stops ──────────────────────────────────────────────────────────
     const getGradientStops = () => {
+        if (type === 'green-yellow') {
+            return { stop1: "#d4e157", stop2: "#689f38" };
+        }
+        if (type === 'dark-red') {
+            return { stop1: "#ef5350", stop2: "#7f0000" };
+        }
         if (type === 'cold') {
             if (clampedValue < minThreshold) return { stop1: "#4488ff", stop2: "#0044cc" };
             if (clampedValue < warningThreshold) return { stop1: "#66bbff", stop2: "#0099ff" };
@@ -98,7 +128,7 @@ export function LevelIndicator({
         <G>
             <Defs>
                 <ClipPath id={clipId}>
-                    <Rect x={x} y={y} width={w} height={h} rx={borderRadius} />
+                    <Rect x={x} y={y} width={w} height={h} rx={finalRx} />
                 </ClipPath>
 
                 <LinearGradient id={gradIdUnique} x1="0%" y1="0%" x2="100%" y2="100%">
@@ -108,17 +138,19 @@ export function LevelIndicator({
 
             </Defs>
 
-            {/* Container border */}
-            <Rect
-                x={x}
-                y={y}
-                width={w}
-                height={h}
-                rx={borderRadius}
-                fill="none"
-                stroke={color}
-                strokeWidth={borderWidth}
-            />
+            {/* Container border (hanya di-render jika stroke diaktifkan) */}
+            {shouldDrawStroke && (
+                <Rect
+                    x={x}
+                    y={y}
+                    width={w}
+                    height={h}
+                    rx={finalRx}
+                    fill="none"
+                    stroke={color}
+                    strokeWidth={finalBorderWidth}
+                />
+            )}
 
             {/* Garis threshold minimum */}
             {showThresholdLine && (

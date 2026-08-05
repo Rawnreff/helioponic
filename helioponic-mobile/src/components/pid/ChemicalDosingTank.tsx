@@ -23,19 +23,32 @@ import { G, Rect, Circle, Ellipse, Line, Polygon, Path, Text as SvgText, Defs, L
 const ChemicalDosingTank = ({
     x = 50,
     y = 20,
-    width = 160,
-    height = 280,
+    width,
+    w,
+    height,
+    h,
     id = "tank1",
+}: {
+    x?: number;
+    y?: number;
+    width?: number;
+    w?: number;
+    height?: number;
+    h?: number;
+    id?: string;
 }) => {
-    const cx = x + width / 2;          // pusat horizontal
-    const rx = width / 2;              // radius ellipse horizontal
+    const finalWidth = w ?? width ?? 160;
+    const finalHeight = h ?? height ?? 280;
+
+    const cx = x + finalWidth / 2;          // pusat horizontal
+    const rx = finalWidth / 2;              // radius ellipse horizontal
     const ry = Math.max(8, Math.round(rx * 0.19)); // radius ellipse vertikal
     const yTop = y;                      // tepi atas body
-    const yBot = y + height;             // tepi bawah body
+    const yBot = y + finalHeight;             // tepi bawah body
 
     // Cap
-    const capW = Math.max(32, width * 0.26);
-    const capH = Math.max(18, height * 0.07);
+    const capW = Math.max(32, finalWidth * 0.26);
+    const capH = Math.max(18, finalHeight * 0.07);
     const capX = cx - capW / 2;
     const capY = yTop - capH;
     const capRx = capW / 2;
@@ -116,8 +129,8 @@ const ChemicalDosingTank = ({
             <Rect
                 x={x}
                 y={yTop}
-                width={width}
-                height={height}
+                width={finalWidth}
+                height={finalHeight}
                 fill={`url(#${gBody})`}
             />
 
@@ -131,7 +144,7 @@ const ChemicalDosingTank = ({
 
             {/* ── Outline strokes ── */}
             <Rect
-                x={x} y={yTop} width={width} height={height}
+                x={x} y={yTop} width={finalWidth} height={finalHeight}
                 fill="none" stroke="#505050" strokeWidth="0.8" opacity="0.6"
             />
             <Ellipse cx={cx} cy={yTop} rx={rx} ry={ry}

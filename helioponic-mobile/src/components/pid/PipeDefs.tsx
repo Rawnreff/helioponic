@@ -29,7 +29,7 @@ import { G, Rect, Circle, Ellipse, Line, Polygon, Path, Text as SvgText, Defs, L
  *     pipe-flow-bend-h-return → bend horizontal
  *     pipe-flow-bend-v-return → bend vertikal
  */
-export function PipeDefs() {
+export function PipeDefs({ offset = 0 }: { offset?: number }) {
     return (
         <Defs>
 
@@ -64,42 +64,42 @@ export function PipeDefs() {
       ════════════════════════════════════════════════════════════════════ */}
 
             {/* → Horizontal KANAN (COLD) */}
-            <Pattern id="pipe-flow-h-r-cold" x="0" y="0" width="30" height="1"
+            <Pattern id="pipe-flow-h-r-cold" x={offset} y="0" width="30" height="1"
                 patternUnits="userSpaceOnUse">
                 <Rect x="0" y="0" width="14" height="1" fill="#00CCFF" opacity="0.5" />
                 
             </Pattern>
 
             {/* ← Horizontal KIRI (COLD) */}
-            <Pattern id="pipe-flow-h-l-cold" x="0" y="0" width="30" height="1"
+            <Pattern id="pipe-flow-h-l-cold" x={-offset} y="0" width="30" height="1"
                 patternUnits="userSpaceOnUse">
                 <Rect x="0" y="0" width="14" height="1" fill="#00CCFF" opacity="0.5" />
                 
             </Pattern>
 
             {/* ↓ Vertikal BAWAH (COLD) */}
-            <Pattern id="pipe-flow-v-d-cold" x="0" y="0" width="1" height="30"
+            <Pattern id="pipe-flow-v-d-cold" x="0" y={offset} width="1" height="30"
                 patternUnits="userSpaceOnUse">
                 <Rect x="0" y="0" width="1" height="14" fill="#00CCFF" opacity="0.5" />
                 
             </Pattern>
 
             {/* ↑ Vertikal ATAS (COLD) */}
-            <Pattern id="pipe-flow-v-u-cold" x="0" y="0" width="1" height="30"
+            <Pattern id="pipe-flow-v-u-cold" x="0" y={-offset} width="1" height="30"
                 patternUnits="userSpaceOnUse">
                 <Rect x="0" y="0" width="1" height="14" fill="#00CCFF" opacity="0.5" />
                 
             </Pattern>
 
             {/* Bend Horizontal (COLD) */}
-            <Pattern id="pipe-flow-bend-h-cold" x="0" y="0" width="30" height="1"
+            <Pattern id="pipe-flow-bend-h-cold" x={offset} y="0" width="30" height="1"
                 patternUnits="userSpaceOnUse">
                 <Rect x="0" y="0" width="14" height="1" fill="#00CCFF" opacity="0.5" />
                 
             </Pattern>
 
             {/* Bend Vertikal (COLD) */}
-            <Pattern id="pipe-flow-bend-v-cold" x="0" y="0" width="1" height="30"
+            <Pattern id="pipe-flow-bend-v-cold" x="0" y={offset} width="1" height="30"
                 patternUnits="userSpaceOnUse">
                 <Rect x="0" y="0" width="1" height="14" fill="#00CCFF" opacity="0.5" />
                 
@@ -111,42 +111,42 @@ export function PipeDefs() {
       ════════════════════════════════════════════════════════════════════ */}
 
             {/* → Horizontal KANAN (WARM) */}
-            <Pattern id="pipe-flow-h-r-warm" x="0" y="0" width="30" height="1"
+            <Pattern id="pipe-flow-h-r-warm" x={offset} y="0" width="30" height="1"
                 patternUnits="userSpaceOnUse">
                 <Rect x="0" y="0" width="14" height="1" fill="#E00000" opacity="0.6" />
                 
             </Pattern>
 
             {/* ← Horizontal KIRI (WARM) */}
-            <Pattern id="pipe-flow-h-l-warm" x="0" y="0" width="30" height="1"
+            <Pattern id="pipe-flow-h-l-warm" x={-offset} y="0" width="30" height="1"
                 patternUnits="userSpaceOnUse">
                 <Rect x="0" y="0" width="14" height="1" fill="#E00000" opacity="0.6" />
                 
             </Pattern>
 
             {/* ↓ Vertikal BAWAH (WARM) */}
-            <Pattern id="pipe-flow-v-d-warm" x="0" y="0" width="1" height="30"
+            <Pattern id="pipe-flow-v-d-warm" x="0" y={offset} width="1" height="30"
                 patternUnits="userSpaceOnUse">
                 <Rect x="0" y="0" width="1" height="14" fill="#E00000" opacity="0.6" />
                 
             </Pattern>
 
             {/* ↑ Vertikal ATAS (WARM) */}
-            <Pattern id="pipe-flow-v-u-warm" x="0" y="0" width="1" height="30"
+            <Pattern id="pipe-flow-v-u-warm" x="0" y={-offset} width="1" height="30"
                 patternUnits="userSpaceOnUse">
                 <Rect x="0" y="0" width="1" height="14" fill="#E00000" opacity="0.6" />
                 
             </Pattern>
 
             {/* Bend Horizontal (WARM) */}
-            <Pattern id="pipe-flow-bend-h-warm" x="0" y="0" width="30" height="1"
+            <Pattern id="pipe-flow-bend-h-warm" x={offset} y="0" width="30" height="1"
                 patternUnits="userSpaceOnUse">
                 <Rect x="0" y="0" width="14" height="1" fill="#E00000" opacity="0.6" />
                 
             </Pattern>
 
             {/* Bend Vertikal (WARM) */}
-            <Pattern id="pipe-flow-bend-v-warm" x="0" y="0" width="1" height="30"
+            <Pattern id="pipe-flow-bend-v-warm" x="0" y={offset} width="1" height="30"
                 patternUnits="userSpaceOnUse">
                 <Rect x="0" y="0" width="1" height="14" fill="#E00000" opacity="0.6" />
                 
@@ -159,28 +159,28 @@ export function PipeDefs() {
       ════════════════════════════════════════════════════════════════════ */}
 
             {/* → Horizontal KANAN (RETURN) */}
-            <Pattern id="pipe-flow-h-r-return" x="0" y="0" width="30" height="1"
+            <Pattern id="pipe-flow-h-r-return" x={offset} y="0" width="30" height="1"
                 patternUnits="userSpaceOnUse">
                 <Rect x="0" y="0" width="14" height="1" fill="#E00000" opacity="0.3" />
                 
             </Pattern>
 
             {/* ← Horizontal KIRI (RETURN) */}
-            <Pattern id="pipe-flow-h-l-return" x="0" y="0" width="30" height="1"
+            <Pattern id="pipe-flow-h-l-return" x={-offset} y="0" width="30" height="1"
                 patternUnits="userSpaceOnUse">
                 <Rect x="0" y="0" width="14" height="1" fill="#E00000" opacity="0.3" />
                 
             </Pattern>
 
             {/* ↓ Vertikal BAWAH (RETURN) */}
-            <Pattern id="pipe-flow-v-d-return" x="0" y="0" width="1" height="30"
+            <Pattern id="pipe-flow-v-d-return" x="0" y={offset} width="1" height="30"
                 patternUnits="userSpaceOnUse">
                 <Rect x="0" y="0" width="1" height="14" fill="#E00000" opacity="0.3" />
                 
             </Pattern>
 
             {/* ↑ Vertikal ATAS (RETURN) */}
-            <Pattern id="pipe-flow-v-u-return" x="0" y="0" width="1" height="30"
+            <Pattern id="pipe-flow-v-u-return" x="0" y={-offset} width="1" height="30"
                 patternUnits="userSpaceOnUse">
                 <Rect x="0" y="0" width="1" height="14" fill="#E00000" opacity="0.3" />
                 
