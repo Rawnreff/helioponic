@@ -11,5 +11,4 @@ export type MainTabParamList = {
   PID: undefined;
   Automation: undefined;
   Analytics: undefined;
-  Settings: undefined;
 };

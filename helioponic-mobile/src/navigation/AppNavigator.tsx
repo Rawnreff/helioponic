@@ -16,7 +16,6 @@ import DashboardScreen from "../screens/DashboardScreen";
 import PIDScreen from "../screens/PIDScreen";
 import AutomationScreen from "../screens/AutomationScreen";
 import AnalyticsScreen from "../screens/AnalyticsScreen";
-import SettingsScreen from "../screens/SettingsScreen";
 import ProfileScreen from "../screens/ProfileScreen";
 import NotificationsScreen from "../screens/NotificationsScreen";
 import DeviceOnboardingScreen from "../screens/DeviceOnboardingScreen";
@@ -100,8 +99,6 @@ function MainTabs() {
             iconName = focused ? "options" : "options-outline";
           else if (route.name === "Analytics")
             iconName = focused ? "bar-chart" : "bar-chart-outline";
-          else if (route.name === "Settings")
-            iconName = focused ? "settings" : "settings-outline";
           return (
             <View
               style={[
@@ -130,7 +127,6 @@ function MainTabs() {
       <Tab.Screen name="PID" component={PIDScreen} />
       <Tab.Screen name="Automation" component={AutomationScreen} />
       <Tab.Screen name="Analytics" component={AnalyticsScreen} />
-      <Tab.Screen name="Settings" component={SettingsScreen} />
     </Tab.Navigator>
   );
 }
