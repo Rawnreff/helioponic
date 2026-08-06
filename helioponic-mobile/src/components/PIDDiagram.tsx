@@ -69,10 +69,17 @@ export default function PIDDiagram({ plantStatus = "SEHAT" }: PIDDiagramProps) {
   const phValue = latestReading?.current_ph ?? null;
   const tdsValue = latestReading?.tds_value ?? null;
 
-  // ── Animasi aliran air: HANYA berjalan saat pompa air baku (RAW WATER = Pompa 1) menyala ──
-  const flowActive = effectiveP1 === 1;
-  const flowActiveRef = useRef(flowActive);
-  flowActiveRef.current = flowActive;
+  // ── Animasi aliran air ──
+  //  • Pipa yang terhubung langsung ke pompa dosing (P1–P4) mengalir hanya
+  //    saat pompanya menyala.
+  //  • Pipa sirkulasi utama (riser, distribusi, return, overflow) tidak
+  //    terhubung ke pompa → selalu mengalir selama device ONLINE.
+  const isOnline = deviceStatus === "online";
+  const anyPumpOn =
+    effectiveP1 === 1 || effectiveP2 === 1 || effectiveP3 === 1 || effectiveP4 === 1;
+  const flowAnimActive = isOnline || anyPumpOn;
+  const flowAnimActiveRef = useRef(flowAnimActive);
+  flowAnimActiveRef.current = flowAnimActive;
 
   useEffect(() => {
     let animationFrameId: number;
@@ -81,8 +88,8 @@ export default function PIDDiagram({ plantStatus = "SEHAT" }: PIDDiagramProps) {
       const now = Date.now();
       const delta = now - lastTime;
       lastTime = now;
-      // Pindahkan pola aliran hanya jika pompa air baku menyala
-      if (flowActiveRef.current) {
+      // Pindahkan pola aliran hanya jika ada aliran yang aktif
+      if (flowAnimActiveRef.current) {
         // Move flow pattern by 15 units per second (0.015 units per millisecond)
         setFlowOffset((prev) => (prev + delta * 0.015) % 30);
       }
@@ -108,17 +115,19 @@ export default function PIDDiagram({ plantStatus = "SEHAT" }: PIDDiagramProps) {
           {/* 1. Pipes (Pipa H & V) */}
           {/* <PipeH x={20} y={40} w={150} h={12} on={true} dir="right" type="cold" /> */}
           {/* <PipeH x={20} y={70} w={150} h={12} on={true} dir="left" type="warm" /> */}
-          <PipeV x={64} y={335} w={6} h={270} on={flowActive} dir="up" type="cold" />
-          <PipeV x={124} y={382} w={6} h={170} on={flowActive} dir="up" type="cold" />
-          <PipeV x={184} y={382} w={6} h={170} on={flowActive} dir="up" type="cold" />
-          <PipeV x={244} y={382} w={6} h={170} on={flowActive} dir="up" type="cold" />
-          <PipeV x={175} y={265} w={6} h={82} on={flowActive} dir="up" type="cold" />
-          <PipeV x={345} y={205} w={6} h={30} on={flowActive} dir="up" type="cold" />
-          <PipeV x={52} y={208} w={6} h={73} on={flowActive} dir="down" type="cold" />
-          <PipeH x={85} y={316} w={15} h={6} on={flowActive} dir="right" type="cold" />
-          <PipeH x={195} y={246} w={140} h={6} on={flowActive} dir="right" type="cold" />
-          <PipeH x={305} y={187} w={30} h={6} on={flowActive} dir="right" type="cold" />
-          <PipeH x={75} y={295} w={25} h={6} on={flowActive} dir="right" type="cold" />
+          {/* Pipa terhubung langsung ke pompa: mengalir hanya saat pompanya menyala */}
+          <PipeV x={64} y={335} w={6} h={270} on={effectiveP1 === 1} dir="up" type="cold" />
+          <PipeV x={124} y={382} w={6} h={170} on={effectiveP2 === 1} dir="up" type="cold" />
+          <PipeV x={184} y={382} w={6} h={170} on={effectiveP3 === 1} dir="up" type="cold" />
+          <PipeV x={244} y={382} w={6} h={170} on={effectiveP4 === 1} dir="up" type="cold" />
+          {/* Pipa sirkulasi utama (tidak terhubung pompa): selalu mengalir saat device online */}
+          <PipeV x={175} y={265} w={6} h={82} on={isOnline} dir="up" type="cold" />
+          <PipeV x={345} y={205} w={6} h={30} on={isOnline} dir="up" type="cold" />
+          <PipeV x={52} y={208} w={6} h={73} on={isOnline} dir="down" type="cold" />
+          <PipeH x={85} y={316} w={15} h={6} on={isOnline} dir="right" type="cold" />
+          <PipeH x={195} y={246} w={140} h={6} on={isOnline} dir="right" type="cold" />
+          <PipeH x={305} y={187} w={30} h={6} on={isOnline} dir="right" type="cold" />
+          <PipeH x={75} y={295} w={25} h={6} on={isOnline} dir="right" type="cold" />
 
           {/* 2. Pipe Bends & T-Pipes */}
           <PipeBend x={62} y={315} size={25} angle={90} />

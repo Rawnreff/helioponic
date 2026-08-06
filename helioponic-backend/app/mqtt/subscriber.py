@@ -370,8 +370,9 @@ class MQTTSubscriber:
                 )
 
         # ----- 4. Aggregate water level deltas (batched every 60s) -----
+        tank_depth = config.get("tank_depth_cm", 32.0) if config else 32.0
         await self._process_deltas_aggregated(
-            device_id, reading.jarak_cm, now
+            device_id, reading.jarak_cm, now, tank_depth_cm=tank_depth
         )
 
         # ----- 5. Broadcast via WebSocket -----
@@ -753,7 +754,7 @@ class MQTTSubscriber:
         return self._agg_state[device_id]
 
     async def _process_deltas_aggregated(
-        self, device_id: str, jarak_cm: float, now: datetime
+        self, device_id: str, jarak_cm: float, now: datetime, tank_depth_cm: float = 32.0
     ):
         """Aggregate water level deltas and flush to DB every 60 seconds.
 
@@ -763,9 +764,9 @@ class MQTTSubscriber:
         """
         agg = self._get_agg_state(device_id)
 
-        # Accumulate water level for averaging
+        # Accumulate water level for averaging (use per-device tank depth)
         if jarak_cm != 999 and jarak_cm > 0:
-            pct = self.water_calc.jarak_to_water_level_pct(jarak_cm)
+            pct = self.water_calc.jarak_to_water_level_pct(jarak_cm, tank_depth_cm=tank_depth_cm)
             agg["water_pct_sum"] += pct
             agg["water_count"] += 1
             agg["last_jarak"] = jarak_cm

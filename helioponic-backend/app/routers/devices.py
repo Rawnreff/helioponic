@@ -333,6 +333,7 @@ async def update_device_config(
     return {
         "status": "ok",
         "device_id": device_id,
+        "tank_depth_cm": payload.tank_depth_cm,
         "jarak_on": payload.jarak_on,
         "jarak_off": payload.jarak_off,
         "tds_on": payload.tds_on,

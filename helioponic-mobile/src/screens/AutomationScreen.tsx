@@ -1,4 +1,4 @@
-import React, {useState, useEffect, useCallback} from 'react';
+import React, {useState, useEffect, useCallback, useMemo, useRef} from 'react';
 import {View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, TextInput, ActivityIndicator, Switch, Modal} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {LinearGradient} from 'expo-linear-gradient';
@@ -15,33 +15,36 @@ import {Colors, Shadows} from '../context/ThemeContext';
 interface ThresholdDraft {tank_depth_cm?: number; jarak_on: number; jarak_off: number; tds_on: number; tds_off: number; ph_min: number; ph_max: number}
 
 // ── Reusable compact threshold slider (internal) ──────────────────────
-function ParamSlider({icon, title, subtitle, color, bg, value, min, max, step, displayValue, extraDisplay, onChange, disabled}: {
+const ParamSlider = React.memo(function ParamSlider({icon, title, subtitle, color, bg, value, min, max, step, displayValue, extraDisplay, onChange, disabled}: {
   icon: string; title: string; subtitle: string; color: string; bg: string;
   value: number; min: number; max: number; step: number; displayValue: string;
   extraDisplay?: string;
   onChange: (v: number) => void; disabled?: boolean;
 }) {
-  const borderColors = disabled ? (['#E8ECF1', '#E8ECF1'] as const) : ([color + '80', color + '40'] as const);
+  const borderColors: readonly [string, string] = disabled ? (['#E8ECF1', '#E8ECF1'] as const) : ([color + '80', color + '40'] as const);
   return (
-    <LinearGradient colors={borderColors} start={{x: 0, y: 0}} end={{x: 1, y: 1}} style={{padding: 2, borderRadius: 20, marginBottom: 10}}>
-      <View style={{backgroundColor: Colors.surface, borderRadius: 18, padding: 16}}>
-        <View style={{flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12}}>
-          <View style={{padding: 8, borderRadius: 12, backgroundColor: bg}}><Ionicons name={icon as any} size={16} color={color} /></View>
-          <View style={{flex: 1}}><Text style={{fontSize: 14, fontWeight: '700', color: Colors.textPrimary}}>{title}</Text><Text style={{fontSize: 10, color: Colors.textSecondary, marginTop: 1}}>{subtitle}</Text></View>
-          <View style={{paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8, backgroundColor: color + '18', alignItems: 'center'}}>
-            <Text style={{fontSize: 13, fontWeight: '800', color}}>{displayValue}</Text>
-            {extraDisplay && <Text style={{fontSize: 9, fontWeight: '600', color, marginTop: 1, opacity: 0.8}}>{extraDisplay}</Text>}
+    <LinearGradient colors={borderColors} start={sliderGradientStart} end={sliderGradientEnd} style={styles.sliderOuter}>
+      <View style={styles.sliderInner}>
+        <View style={styles.sliderHeaderRow}>
+          <View style={[styles.sliderIconBadge, {backgroundColor: bg}]}><Ionicons name={icon as any} size={16} color={color} /></View>
+          <View style={styles.sliderTitleWrap}><Text style={styles.sliderTitle}>{title}</Text><Text style={styles.sliderSubtitle}>{subtitle}</Text></View>
+          <View style={[styles.sliderValueBadge, {backgroundColor: color + '18'}]}>
+            <Text style={[styles.sliderValueText, {color}]}>{displayValue}</Text>
+            {extraDisplay && <Text style={[styles.sliderExtraText, {color}]}>{extraDisplay}</Text>}
           </View>
         </View>
-        <Slider style={{width: '100%', height: 40}} minimumValue={min} maximumValue={max} step={step} value={value} onValueChange={onChange} disabled={disabled} minimumTrackTintColor={color} maximumTrackTintColor={color + '20'} thumbTintColor={color} />
-        <View style={{flexDirection: 'row', justifyContent: 'space-between'}}><Text style={{fontSize: 9, color: Colors.textHint}}>{min}</Text><Text style={{fontSize: 9, color: Colors.textHint}}>{max}</Text></View>
+        <Slider style={styles.sliderTrack} minimumValue={min} maximumValue={max} step={step} value={value} onValueChange={onChange} disabled={disabled} minimumTrackTintColor={color} maximumTrackTintColor={color + '20'} thumbTintColor={color} />
+        <View style={styles.sliderRangeRow}><Text style={styles.sliderRangeText}>{min}</Text><Text style={styles.sliderRangeText}>{max}</Text></View>
       </View>
     </LinearGradient>
   );
-}
+});
+
+const sliderGradientStart = {x: 0, y: 0} as const;
+const sliderGradientEnd = {x: 1, y: 1} as const;
 
 // ── Unified parameter card: toggle + sliders + confirm ────────────────
-function AutomationParamCard({
+const AutomationParamCard = React.memo(function AutomationParamCard({
   title, subtitle, icon, gradient, accentColor, bgColor,
   ruleEnabled, onToggleRule,
   sliders, hasChanges, saving, onConfirm, confirmDisabled, disabled,
@@ -117,10 +120,10 @@ function AutomationParamCard({
       </View>
     </View>
   );
-}
+});
 
 // ── Simple info row for pH card ───────────────────────────────────────
-function InfoRow({icon, label, value, color}: {icon: string; label: string; value: string; color: string}) {
+const InfoRow = React.memo(function InfoRow({icon, label, value, color}: {icon: string; label: string; value: string; color: string}) {
   return (
     <View style={styles.infoRow}>
       <View style={[styles.infoIcon, {backgroundColor: color + '15'}]}>
@@ -130,7 +133,7 @@ function InfoRow({icon, label, value, color}: {icon: string; label: string; valu
       <Text style={[styles.infoValue, {color}]}>{value}</Text>
     </View>
   );
-}
+});
 
 // ============================================================================
 // MAIN SCREEN
@@ -141,7 +144,8 @@ export default function AutomationScreen() {
   const [autoEnabled, setAutoEnabled] = useState(true);
   const [serverThresholds, setServerThresholds] = useState<ThresholdDraft | null>(null);
   const [draft, setDraft] = useState<ThresholdDraft | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);       // only true on FIRST mount
+  const isFirstMountRef = useRef(true);               // skip spinner on tab-switch refocus
   const [savingWater, setSavingWater] = useState(false);
   const [savingTds, setSavingTds] = useState(false);
   const [savingPh, setSavingPh] = useState(false);
@@ -151,34 +155,42 @@ export default function AutomationScreen() {
 
   // ── Tank depth local text (prevents controlled-input fighting while typing) ──
   const [tankDepthText, setTankDepthText] = useState('32');
-  const tankDepthDraftRef = React.useRef<string>('32');
+  const tankDepthDraftRef = useRef<string>('32');
 
   // ── Type-confirm modal for tank depth changes ──
   const [showWaterConfirm, setShowWaterConfirm] = useState(false);
   const [waterConfirmInput, setWaterConfirmInput] = useState('');
   const [waterConfirmError, setWaterConfirmError] = useState(false);
   // useRef instead of useState: avoids stale closure in onPress handlers after multiple re-renders
-  const pendingWaterSaveRef = React.useRef<(() => Promise<void>) | null>(null);
+  const pendingWaterSaveRef = useRef<(() => Promise<void>) | null>(null);
 
   // ── Fetch data on mount & every time screen is focused ────────────────
   // useFocusEffect refetches automation config whenever user comes back to
   // this tab (e.g. after disabling auto-pump from Dashboard).
+  // ⚡ Only shows full-screen spinner on FIRST mount; subsequent focuses
+  //    refresh data silently in background (no flash / no delay).
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
-      (async () => {
+      const isFirstMount = isFirstMountRef.current;
+      if (isFirstMount) {
         setLoading(true);
+        isFirstMountRef.current = false;
+      }
+      (async () => {
         try {
           const data = await configApi.get(activeDeviceId);
           if (cancelled) return;
+          const rawDepth = data.tank_depth_cm ?? 32;
+          const tankDepth = Math.round(rawDepth * 10) / 10;
           const t: ThresholdDraft = {
-            tank_depth_cm: data.tank_depth_cm ?? 32,
+            tank_depth_cm: tankDepth,
             jarak_on: data.jarak_on ?? 5, jarak_off: data.jarak_off ?? 2,
             tds_on: data.tds_on ?? 95.0, tds_off: data.tds_off ?? 105.0,
             ph_min: data.ph_min ?? 5.5, ph_max: data.ph_max ?? 6.5,
           };
           setServerThresholds(t); setDraft(t);
-          setTankDepthText(String(Math.round((t.tank_depth_cm ?? 32) * 10) / 10));
+          setTankDepthText(String(tankDepth));
 
           // Fetch automation rules (master toggle + toggles)
           try {
@@ -194,9 +206,9 @@ export default function AutomationScreen() {
           if (cancelled) return;
           const t: ThresholdDraft = {tank_depth_cm: 32, jarak_on: 5, jarak_off: 2, tds_on: 95.0, tds_off: 105.0, ph_min: 5.5, ph_max: 6.5};
           setServerThresholds(t); setDraft(t);
-          setTankDepthText(String(Math.round((t.tank_depth_cm ?? 32) * 10) / 10));
+          setTankDepthText('32');
         } finally {
-          if (!cancelled) setLoading(false);
+          if (!cancelled && isFirstMount) setLoading(false);
         }
       })();
       return () => { cancelled = true; };
@@ -263,6 +275,15 @@ export default function AutomationScreen() {
   // ── Confirm save: Water thresholds ────────────────────────────────────
   const handleWaterConfirm = useCallback(async () => {
     if (!draft) return;
+
+    // Block save if tank depth is outside valid range (5–200 cm)
+    if (draft.tank_depth_cm != null && (draft.tank_depth_cm < 5 || draft.tank_depth_cm > 200)) {
+      Alert.alert('Invalid Tank Depth', 'Tank depth must be between 5 and 200 cm.\nPlease correct the value before saving.', [
+        {text: 'OK'},
+      ]);
+      return;
+    }
+
     const tankDepthChanged = draft.tank_depth_cm !== (serverThresholds?.tank_depth_cm ?? 32);
     const jarakChanges: string[] = [];
     if (draft.jarak_on !== serverThresholds?.jarak_on) jarakChanges.push(`Jarak ON: ${serverThresholds?.jarak_on} → ${draft.jarak_on} cm`);
@@ -276,10 +297,10 @@ export default function AutomationScreen() {
           tank_depth_cm: draft.tank_depth_cm,
           jarak_on: draft.jarak_on, jarak_off: draft.jarak_off,
           tds_on: serverThresholds?.tds_on ?? draft.tds_on, tds_off: serverThresholds?.tds_off ?? draft.tds_off,
-          ph_min: draft.ph_min, ph_max: draft.ph_max,
+          ph_min: serverThresholds?.ph_min ?? draft.ph_min, ph_max: serverThresholds?.ph_max ?? draft.ph_max,
         });
         setServerThresholds((prev) => prev ? {...prev, tank_depth_cm: draft.tank_depth_cm, jarak_on: draft.jarak_on, jarak_off: draft.jarak_off} : null);
-        setTankDepthText(String(Math.round((draft.tank_depth_cm ?? 32) * 10) / 10));
+        setTankDepthText(String(draft.tank_depth_cm ?? 32));
         Alert.alert('Water Level', 'Thresholds synced to hardware');
       } catch (err: any) {Alert.alert('Error', err.message || 'Failed')}
       finally {setSavingWater(false)}
@@ -296,7 +317,7 @@ export default function AutomationScreen() {
 
     if (jarakChanges.length === 0) return;
     Alert.alert('Review Water Level Changes', jarakChanges.join('\n'), [
-      {text: 'Cancel', style: 'cancel', onPress: () => setDraft(serverThresholds ? {...serverThresholds} : null)},
+      {text: 'Cancel', style: 'cancel', onPress: () => { setDraft(serverThresholds ? {...serverThresholds} : null); setTankDepthText(String(Math.round((serverThresholds?.tank_depth_cm ?? 32) * 10) / 10)); }},
       {text: 'Confirm', onPress: doSave},
     ]);
   }, [draft, serverThresholds, activeDeviceId]);
@@ -304,23 +325,30 @@ export default function AutomationScreen() {
   // ── Confirm save: TDS thresholds ──────────────────────────────────────
   const handleTdsConfirm = useCallback(async () => {
     if (!draft) return;
+
+    // Block save if tank depth is outside valid range
+    if (draft.tank_depth_cm != null && (draft.tank_depth_cm < 5 || draft.tank_depth_cm > 200)) {
+      Alert.alert('Invalid Tank Depth', 'Tank depth must be between 5 and 200 cm.\nPlease correct the value before saving.', [{text: 'OK'}]);
+      return;
+    }
+
     const changes: string[] = [];
     if (draft.tds_on !== serverThresholds?.tds_on) changes.push(`TDS ON: ${serverThresholds?.tds_on?.toFixed(0)} → ${draft.tds_on.toFixed(0)} ppm`);
     if (draft.tds_off !== serverThresholds?.tds_off) changes.push(`TDS OFF: ${serverThresholds?.tds_off?.toFixed(0)} → ${draft.tds_off.toFixed(0)} ppm`);
     Alert.alert('Review TDS Changes', changes.join('\n'), [
-      {text: 'Cancel', style: 'cancel', onPress: () => setDraft(serverThresholds ? {...serverThresholds} : null)},
+      {text: 'Cancel', style: 'cancel', onPress: () => { setDraft(serverThresholds ? {...serverThresholds} : null); setTankDepthText(String(Math.round((serverThresholds?.tank_depth_cm ?? 32) * 10) / 10)); }},
       {text: 'Confirm', onPress: async () => {
         setSavingTds(true);
         try {
           await configApi.update({
             device_id: activeDeviceId,
-            tank_depth_cm: serverThresholds?.tank_depth_cm ?? draft.tank_depth_cm,
+            tank_depth_cm: draft.tank_depth_cm,
             jarak_on: serverThresholds?.jarak_on ?? draft.jarak_on,
             jarak_off: serverThresholds?.jarak_off ?? draft.jarak_off,
             tds_on: draft.tds_on, tds_off: draft.tds_off,
             ph_min: draft.ph_min, ph_max: draft.ph_max,
           });
-          setServerThresholds((prev) => prev ? {...prev, tank_depth_cm: prev.tank_depth_cm ?? draft.tank_depth_cm, tds_on: draft.tds_on, tds_off: draft.tds_off} : null);
+          setServerThresholds((prev) => prev ? {...prev, tank_depth_cm: draft.tank_depth_cm, tds_on: draft.tds_on, tds_off: draft.tds_off} : null);
           Alert.alert('TDS', 'Thresholds synced to hardware');
         } catch (err: any) {Alert.alert('Error', err.message || 'Failed')}
         finally {setSavingTds(false)}
@@ -331,24 +359,31 @@ export default function AutomationScreen() {
   // ── Confirm save: pH thresholds ───────────────────────────────────────
   const handlePhConfirm = useCallback(async () => {
     if (!draft) return;
+
+    // Block save if tank depth is outside valid range
+    if (draft.tank_depth_cm != null && (draft.tank_depth_cm < 5 || draft.tank_depth_cm > 200)) {
+      Alert.alert('Invalid Tank Depth', 'Tank depth must be between 5 and 200 cm.\nPlease correct the value before saving.', [{text: 'OK'}]);
+      return;
+    }
+
     const changes: string[] = [];
     if (draft.ph_min !== serverThresholds?.ph_min) changes.push(`pH Minimum: ${serverThresholds?.ph_min?.toFixed(1)} → ${draft.ph_min.toFixed(1)}`);
     if (draft.ph_max !== serverThresholds?.ph_max) changes.push(`pH Down Threshold: ${serverThresholds?.ph_max?.toFixed(1)} → ${draft.ph_max.toFixed(1)}`);
     Alert.alert('Review pH Changes', (changes.length ? changes.join('\n') : 'No changes') + '\n\n💡 Pompa 2 (pH DOWN) activates when pH exceeds the upper threshold\nand stops only when pH drops to the minimum threshold.', [
-      {text: 'Cancel', style: 'cancel', onPress: () => setDraft(serverThresholds ? {...serverThresholds} : null)},
+      {text: 'Cancel', style: 'cancel', onPress: () => { setDraft(serverThresholds ? {...serverThresholds} : null); setTankDepthText(String(Math.round((serverThresholds?.tank_depth_cm ?? 32) * 10) / 10)); }},
       {text: 'Confirm', onPress: async () => {
         setSavingPh(true);
         try {
           await configApi.update({
             device_id: activeDeviceId,
-            tank_depth_cm: serverThresholds?.tank_depth_cm ?? draft.tank_depth_cm,
+            tank_depth_cm: draft.tank_depth_cm,
             jarak_on: serverThresholds?.jarak_on ?? draft.jarak_on,
             jarak_off: serverThresholds?.jarak_off ?? draft.jarak_off,
             tds_on: serverThresholds?.tds_on ?? draft.tds_on,
             tds_off: serverThresholds?.tds_off ?? draft.tds_off,
             ph_min: draft.ph_min, ph_max: draft.ph_max,
           });
-          setServerThresholds((prev) => prev ? {...prev, tank_depth_cm: prev.tank_depth_cm ?? draft.tank_depth_cm, ph_min: draft.ph_min, ph_max: draft.ph_max} : null);
+          setServerThresholds((prev) => prev ? {...prev, tank_depth_cm: draft.tank_depth_cm, ph_min: draft.ph_min, ph_max: draft.ph_max} : null);
           Alert.alert('pH Level', 'Thresholds synced to hardware');
         } catch (err: any) {Alert.alert('Error', err.message || 'Failed')}
         finally {setSavingPh(false)}
@@ -379,11 +414,19 @@ export default function AutomationScreen() {
   );
 
   const t = draft ?? serverThresholds ?? {tank_depth_cm: 32, jarak_on: 5, jarak_off: 2, tds_on: 95.0, tds_off: 105.0, ph_min: 5.5, ph_max: 6.5};
-  const tankDepth = (t as any).tank_depth_cm ?? serverThresholds?.tank_depth_cm ?? 32;
+  // Use draft for display only when it holds a valid tank depth (5–200 cm)
+  const tankDepth = (t as any).tank_depth_cm != null && (t as any).tank_depth_cm >= 5 && (t as any).tank_depth_cm <= 200
+    ? (t as any).tank_depth_cm
+    : (serverThresholds?.tank_depth_cm ?? 32);
 
   // ── Water level pct helpers ───────────────────────────────────────────
   const waterPct = (cm: number) => ((tankDepth - Math.min(cm, tankDepth)) / tankDepth) * 100;
   const waterCannotEdit = savingWater || !autoEnabled || !rules.water;
+  // Only signal "changed" when draft holds a valid (>=5) tank depth that differs from server
+  const tankDepthChanged = draft != null && serverThresholds != null && draft.tank_depth_cm != null && draft.tank_depth_cm >= 5 && draft.tank_depth_cm !== serverThresholds.tank_depth_cm;
+  // Derive invalid state from raw input text (NOT from draft) — avoids cascading re-renders
+  const tankDepthTextNum = parseFloat(tankDepthText);
+  const tankDepthInvalid = tankDepthText !== '' && tankDepthText !== '.' && !isNaN(tankDepthTextNum) && (tankDepthTextNum < 5 || tankDepthTextNum > 200);
 
   // ── Format water percentage for display ──
   const waterDisplay = (cm: number) => {
@@ -449,20 +492,56 @@ export default function AutomationScreen() {
                   <Text style={[styles.tankDepthSub, !autoEnabled && {color: Colors.textHint}]}>Total reservoir height (sensor to bottom)</Text>
                 </View>
                 <TextInput
-                  style={[styles.tankDepthInput, !autoEnabled && {color: Colors.textHint, borderColor: Colors.cardBorder}]}
+                  style={[
+                    styles.tankDepthInput,
+                    !autoEnabled && {color: Colors.textHint, borderColor: Colors.cardBorder},
+                    tankDepthChanged && !tankDepthInvalid && {borderColor: Colors.waterTeal, borderWidth: 2},
+                    tankDepthInvalid && {borderColor: '#EF4444', borderWidth: 2, color: '#EF4444'},
+                  ]}
                   value={tankDepthText}
                   onChangeText={(v: string) => {
                     setTankDepthText(v);
                     const num = parseFloat(v);
+                    if (v === '' || v === '.') {
+                      // Allow clearing — keep draft as-is so user can retype
+                      return;
+                    }
+                    // Only update draft for VALID tank depths (5–200).
+                    // Out-of-range values are displayed via tankDepthText + red border,
+                    // but do NOT touch draft — prevents cascading re-renders that
+                    // cause React Native to reset the controlled TextInput.
                     if (!isNaN(num) && num >= 5 && num <= 200) {
-                      setDraft((d) => d ? {...d, tank_depth_cm: num} : null);
+                      const rounded = Math.round(num * 10) / 10;
+                      setDraft((d) => d ? {...d, tank_depth_cm: rounded} : null);
                     }
                   }}
                   keyboardType="decimal-pad"
                   editable={!waterCannotEdit}
-                  placeholder="32"
+                  placeholder="0"
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
+                    if (!waterCannotEdit && tankDepthChanged && !tankDepthInvalid) {
+                      handleWaterConfirm();
+                    }
+                  }}
                 />
                 <Text style={[styles.tankDepthUnit, !autoEnabled && {color: Colors.textHint}]}>cm</Text>
+                {tankDepthInvalid && (
+                  <View style={styles.tankDepthHint}>
+                    <Ionicons name="warning" size={12} color="#EF4444" />
+                    <Text style={styles.tankDepthHintText}>5–200 cm</Text>
+                  </View>
+                )}
+                {tankDepthChanged && !tankDepthInvalid && (
+                  <TouchableOpacity
+                    style={[styles.tankDepthSaveBtn, waterCannotEdit && {opacity: 0.4}]}
+                    onPress={() => handleWaterConfirm()}
+                    disabled={waterCannotEdit}
+                    activeOpacity={0.6}
+                  >
+                    <Ionicons name="checkmark-circle" size={24} color={Colors.waterTeal} />
+                  </TouchableOpacity>
+                )}
               </View>
               <ParamSlider
                 icon="arrow-up-circle"
@@ -735,6 +814,21 @@ const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: Colors.background},
   content: {paddingBottom: 100},
 
+  // ParamSlider (memoized — all inline styles extracted)
+  sliderOuter: {padding: 2, borderRadius: 20, marginBottom: 10},
+  sliderInner: {backgroundColor: Colors.surface, borderRadius: 18, padding: 16},
+  sliderHeaderRow: {flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12},
+  sliderIconBadge: {padding: 8, borderRadius: 12},
+  sliderTitleWrap: {flex: 1},
+  sliderTitle: {fontSize: 14, fontWeight: '700', color: Colors.textPrimary},
+  sliderSubtitle: {fontSize: 10, color: Colors.textSecondary, marginTop: 1},
+  sliderValueBadge: {paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8, alignItems: 'center'},
+  sliderValueText: {fontSize: 13, fontWeight: '800'},
+  sliderExtraText: {fontSize: 9, fontWeight: '600', marginTop: 1, opacity: 0.8},
+  sliderTrack: {width: '100%', height: 40},
+  sliderRangeRow: {flexDirection: 'row', justifyContent: 'space-between'},
+  sliderRangeText: {fontSize: 9, color: Colors.textHint},
+
   // Header
   header: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 4, marginBottom: 10},
   headerIcon: {borderRadius: 14, overflow: 'hidden', ...Shadows.subtle},
@@ -779,6 +873,9 @@ const styles = StyleSheet.create({
   tankDepthSub: {fontSize: 10, color: Colors.textSecondary, fontWeight: '500', marginTop: 1},
   tankDepthInput: {width: 60, height: 44, borderWidth: 1.5, borderColor: Colors.waterTeal + '40', borderRadius: 10, textAlign: 'center', fontSize: 15, fontWeight: '800', color: Colors.waterTeal, backgroundColor: Colors.waterBg},
   tankDepthUnit: {fontSize: 13, fontWeight: '600', color: Colors.waterTeal, marginLeft: 6},
+  tankDepthSaveBtn: {marginLeft: 8, padding: 4},
+  tankDepthHint: {flexDirection: 'row', alignItems: 'center', gap: 3, marginLeft: 8, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: '#FEF2F2', borderRadius: 8},
+  tankDepthHintText: {fontSize: 10, fontWeight: '700', color: '#EF4444'},
 
   // Disabled banner (shown when auto-pump is OFF)
   disabledBanner: {

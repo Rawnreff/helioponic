@@ -347,6 +347,12 @@ async def sensor_override(
         {"device_id": req.device_id},
         sort=[("recorded_at", -1)],
     )
+    # Fetch tank depth from device_configs (NOT sensor_logs — sensor_logs lacks this field)
+    config_doc = await db.device_configs.find_one(
+        {"device_id": req.device_id},
+        sort=[("updated_at", -1)],
+    )
+    tank_depth = float(config_doc.get("tank_depth_cm", 32.0)) if config_doc else 32.0
     if websocket_broadcast and latest:
         ws_payload = {
             "type": "sensor_update",
@@ -362,7 +368,7 @@ async def sensor_override(
             "night_mode": False,
             "auto_enabled": True,
             "water_level_pct": latest.get("water_level_pct", 0),
-            "tank_depth_cm": latest.get("tank_depth_cm", 32.0),
+            "tank_depth_cm": tank_depth,
             "recorded_at": datetime.now(UTC).isoformat(),
         }
         await websocket_broadcast(ws_payload)
